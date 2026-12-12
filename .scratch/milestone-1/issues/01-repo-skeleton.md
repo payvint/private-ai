@@ -69,4 +69,4 @@ Every later ticket is built on it. The checks gate each commit and each deploy (
 ## Comments
 
 - 2026-12-12: Section 17 and ADR 22 say the whole core is mutation-tested once a week. This ticket's CI runs mutation only when a manual run chooses it, so the weekly run isn't there yet. A `schedule` in `check.yml` running `--mutation all` would add it. (U) whether you want it in CI or on the Mac.
-- 2026-12-12: "A push runs CI, and its result shows on the commit" is checked by the first push of this commit, not before.
+- 2026-12-12: The push of branch `claude/ticket-01-repo-skeleton` ran CI, and the `check` run passed on the commit. A clean clone passed `npm ci` and `npm run check -- --mutation changed`.
