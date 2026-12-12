@@ -1,7 +1,7 @@
 # Spike A: Claude Code's SDK on your plan, and what is sent
 
 **Type:** spike
-**Status:** ready-for-human
+**Status:** in progress
 **Blocked by:** 01
 **Slice:** 0 · **About:** 0.25 days · **Mac:** yes, signed in to your plan
 **Docs:** architecture sections 8 (How a Claude step runs), 9 (The raw Claude request) and 20 (checks 1 and 2); research section 5 (Claude Code's SDK); ADR 2
@@ -23,3 +23,10 @@ Every Claude step rests on two facts: a query through the SDK runs on your plan 
   - If the proxy doesn't work with plan login, check once another way that the request holds only what we passed, such as Claude Code's debug log, and record how.
 - The canary check stays as `npm run canary`, which runs again before each SDK update (section 3).
 - Both results are in `docs/adr/0027-spike-results.md`, one section per check, with what was seen. Create the file if it isn't there.
+
+## Comments
+
+- 2026-12-12: Built the scripts and their pure checks, not the Mac run. `npm run spike` (`scripts/spike/claude-query.ts`) starts the proxy in the same process, so it needs no second terminal. `npm run canary` (`scripts/spike/canary.ts`) runs the same checks and exits non-zero on a failure. The checks on the log are in `scripts/spike/redact.ts`, with unit tests in `test/spike/redact.test.ts`; they run on made-up records, not on a real request.
+- 2026-12-12: The spike removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from the environment of its run. With either set, Claude Code would bill the API instead of your plan, and check 1 would not test the plan.
+- 2026-12-12: Not run, so checks 1 and 2 are not measured (U). The proxy's forwarding and its redaction of the login headers are untested against the real API until the Mac run. Run `npm run spike` on the Mac, signed in with your plan, then fill in ADR 27. The ticket stays `in progress` until then.
+- 2026-12-12: The scripts run on Node 26 here. Node 22 is the target: CI runs 22, and `package.json` requires `>=22.19.0 <23`.
