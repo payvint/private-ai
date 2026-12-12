@@ -1,10 +1,15 @@
 # npm run check on every push (ADR 22): the typecheck, lint, tests with coverage, and CRAP.
-# Mutation testing is skipped unless a manual run (Actions → check → Run workflow) chooses `changed`
-# (core files changed since main) or `all` (the whole core).
+# Mutation testing (the critical core) runs:
+#   - every Monday (schedule), for the whole core (`all`);
+#   - on a manual run (Actions → check → Run workflow) when it chooses `changed` (core files changed since main) or `all`.
+# A push skips it. A schedule runs the workflow from the default branch, so it starts once this file is on main.
 name: check
 
 on:
   push:
+  schedule:
+    # Mondays at 04:17 UTC. GitHub can start a scheduled run a few minutes late.
+    - cron: "17 4 * * 1"
   workflow_dispatch:
     inputs:
       mutation:
@@ -14,8 +19,9 @@ on:
         default: skip
 
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # A weekly run has its own group, so a push cannot cancel it.
+  group: check-${{ github.event_name == 'schedule' && 'weekly' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
   contents: read
@@ -23,7 +29,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.mutation == 'all' && 90 || 30 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.mutation == 'all') && 90 || 30 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,4 +42,4 @@ jobs:
       - name: npm run check
         run: npm run check -- --mutation "$MUTATION"
         env:
-          MUTATION: ${{ inputs.mutation || 'skip' }}
+          MUTATION: ${{ github.event_name == 'schedule' && 'all' || inputs.mutation || 'skip' }}
