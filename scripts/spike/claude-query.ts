@@ -14,12 +14,10 @@ import { pathToFileURL } from "node:url";
 import { type Options, type SDKMessage, type SDKResultMessage, query } from "@anthropic-ai/claude-agent-sdk";
 import { startProxy } from "../log-proxy.ts";
 import { checkLog, type Finding, type LogRecord } from "./redact.ts";
-import { CANARY, EMPTY_CWD, REQUEST_LOG, SYSTEM_PROMPT, USER_PROMPT, ensureSpikeDirs } from "./shared.ts";
+import { CANARY, REQUEST_LOG, SYSTEM_PROMPT, USER_PROMPT, emptyCwd, ensureSpikeDirs, spikeModel } from "./shared.ts";
 
 /** A small budget: one call costs far less, so a runaway call cannot spend much. */
 const MAX_BUDGET_USD = 0.05;
-/** Keys that would make Claude Code bill an API account instead of your plan. The spike removes them for its run. */
-const DROPPED_ENV = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]);
 
 export interface SpikeRun {
 	/** Check 1: the answer, and whether extra usage was in use. */
@@ -30,18 +28,21 @@ export interface SpikeRun {
 	shapes: string[];
 }
 
+/**
+ * The query's only environment variables. ANTHROPIC_BASE_URL sends its requests through the logging proxy. USER lets Claude
+ * Code find your plan's sign-in: without it the query answers "Not logged in". Nothing else is passed.
+ */
 function spikeEnv(baseUrl: string): Record<string, string> {
-	const env: Record<string, string> = {};
-	for (const [name, value] of Object.entries(process.env)) {
-		if (value !== undefined && !DROPPED_ENV.has(name)) env[name] = value;
-	}
-	return { ...env, ANTHROPIC_BASE_URL: baseUrl };
+	const user = process.env.USER;
+	if (user === undefined) throw new Error("USER is not set, so Claude Code cannot find your plan's sign-in");
+	return { USER: user, ANTHROPIC_BASE_URL: baseUrl };
 }
 
 function planFindings(messages: readonly SDKMessage[]): Finding[] {
 	const result = messages.find((message): message is SDKResultMessage => message.type === "result");
 	const limits = messages.flatMap((message) => (message.type === "rate_limit_event" ? [message.rate_limit_info] : []));
 	const overage = limits.some((info) => info.isUsingOverage === true || info.overageInUse === true);
+	const models = result ? Object.keys(result.modelUsage) : [];
 	return [
 		{
 			check: "answers-on-plan",
@@ -52,6 +53,11 @@ function planFindings(messages: readonly SDKMessage[]): Finding[] {
 			check: "no-extra-usage",
 			ok: !overage,
 			detail: overage ? "a rate-limit message reports extra usage in use" : "no rate-limit message reports extra usage in use",
+		},
+		{
+			check: "only-haiku",
+			ok: models.length > 0 && models.every((model) => model.includes("haiku")),
+			detail: `models used: ${models.join(", ") || "none"}`,
 		},
 	];
 }
@@ -67,14 +73,17 @@ function readLog(): LogRecord[] {
 /** Runs the spike once: one query through the logging proxy, then the checks of its log. */
 export async function runSpike(): Promise<SpikeRun> {
 	ensureSpikeDirs();
+	const model = spikeModel();
 	rmSync(REQUEST_LOG, { force: true });
 	const proxy = await startProxy();
+	const cwd = emptyCwd();
 	const options: Options = {
 		tools: [],
 		permissionMode: "dontAsk",
 		settingSources: [],
 		persistSession: false,
-		cwd: EMPTY_CWD,
+		model,
+		cwd,
 		maxTurns: 1,
 		maxBudgetUsd: MAX_BUDGET_USD,
 		systemPrompt: SYSTEM_PROMPT,
@@ -85,6 +94,7 @@ export async function runSpike(): Promise<SpikeRun> {
 		for await (const message of query({ prompt: USER_PROMPT, options })) messages.push(message);
 	} finally {
 		await proxy.close();
+		rmSync(cwd, { recursive: true, force: true });
 	}
 	const forbidden = [
 		{ label: "home folder", text: homedir() },

@@ -27,7 +27,7 @@ The docs speak to the person who runs it as "you".
 
 ## What it needs
 
-A Mac with Apple silicon and 32 GB of memory, ollama with a local model, Node 22, a Claude plan for Claude Code, and a Telegram bot. Setup comes with milestone 1.
+A Mac with Apple silicon and 32 GB of memory, ollama with a local model, Node 26, a Claude plan for Claude Code, and a Telegram bot. Setup comes with milestone 1.
 
 ## License
 

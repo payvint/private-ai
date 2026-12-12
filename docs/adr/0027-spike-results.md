@@ -40,7 +40,7 @@ The run sent three requests: one `HEAD` to the API's health path, and two `POST 
 
 - Check 2 does not pass yet. Ticket 02 stays `in progress`.
 - The block is a machine detail, and architecture section 9 says the request holds no paths or machine details. Two ways forward, a decision for you (U):
-  1. Find a Claude Code setting that leaves the environment block out, and run the spike again. The block is not in the SDK's options. Two candidates still to test: `CLAUDE_CODE_SIMPLE` (bare mode), and a preset system prompt, which the SDK's `excludeDynamicSections` option moves out of the system prompt, though it re-sends the block as the first user message.
+  1. Find a Claude Code setting that leaves the environment block out, and run the spike again. The block is not in the SDK's options. One candidate still to test: a preset system prompt, which the SDK's `excludeDynamicSections` option moves out of the system prompt, though it re-sends the block as the first user message.
   2. Change architecture section 9 to allow this block, which is an architecture decision and needs its own ADR. It would send the platform and OS version to Anthropic, and a working-directory path under your home folder.
 - A check that passes with one request, and one that fails with the other, is not a pass: both must pass before ticket 06 (the gateway) builds on the SDK path (U).
 - `npm run canary` runs the same checks again before each SDK update (architecture, section 3).
