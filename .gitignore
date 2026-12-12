@@ -9,6 +9,10 @@ reports/
 .dev/
 .spike/
 
+# Docs and issue tracking
+.scratch/
+docs/adr/*
+
 # Feedback from coding sessions; the nightly run reads it (architecture, section 12).
 .feedback.jsonl
 

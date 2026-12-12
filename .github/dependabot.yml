@@ -1,0 +1,14 @@
+# Weekly npm updates, each a PR that CI checks (ADR 23). pi and pi-durable share a version number,
+# so they update together, in one group. Before an update of Claude Code's SDK is merged, the canary
+# check runs again on the Mac (architecture, section 3).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    versioning-strategy: increase
+    groups:
+      pi:
+        patterns:
+          - "@earendil-works/*"
