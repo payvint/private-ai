@@ -1,0 +1,39 @@
+# npm run check on every push (ADR 22): the typecheck, lint, tests with coverage, and CRAP.
+# Mutation testing is skipped unless a manual run (Actions → check → Run workflow) chooses `changed`
+# (core files changed since main) or `all` (the whole core).
+name: check
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      mutation:
+        description: "Mutation testing of the critical core"
+        type: choice
+        options: [skip, changed, all]
+        default: skip
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.mutation == 'all' && 90 || 30 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: npm run check
+        run: npm run check -- --mutation "$MUTATION"
+        env:
+          MUTATION: ${{ inputs.mutation || 'skip' }}

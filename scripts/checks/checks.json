@@ -1,0 +1,10 @@
+{
+	"_comment": "Settings of npm run check (ADR 22). `mutate` is the critical core: the privacy boundary and the public writer, binding and reading, plan checks, local-mode switching, and the nutrition and plan-fitting math. Paths join it as their folders appear. src/config.ts is in it because it keeps every path to your data in one place.",
+	"commands": [
+		{ "name": "typecheck", "run": "npx tsc --noEmit" },
+		{ "name": "lint", "run": "npx biome lint --error-on-warnings ." }
+	],
+	"include": ["src/**/*.ts"],
+	"mutate": ["src/config.ts", "src/privacy/**/*.ts", "src/intake/**/*.ts"],
+	"thresholds": { "crap": 30, "coverage": 90, "mutation": 90 }
+}
