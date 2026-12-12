@@ -1,0 +1,21 @@
+node_modules/
+coverage/
+dist/
+reports/
+.stryker-tmp/
+.DS_Store
+
+# The dev copy's synthetic data, and the spike's raw output.
+.dev/
+.spike/
+
+# Feedback from coding sessions; the nightly run reads it (architecture, section 12).
+.feedback.jsonl
+
+# Never in the repo: databases, keys and secrets.
+*.db
+*.db-wal
+*.db-shm
+*.key
+.env
+.env.*
