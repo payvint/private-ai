@@ -8,7 +8,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 
 /** The path parameter of each tool the hook checks. Grep and Glob search the working folder when they are given no path. */
 const PATH_PARAM: Record<string, string> = {
@@ -100,16 +99,11 @@ function run(argv: readonly string[], stdin: string): number {
 	return 2;
 }
 
-/** True when this file is the program Node was started with. Real paths are compared, since Node loads symlinks as their targets. */
-function isEntry(): boolean {
-	try {
-		return realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url);
-	} catch {
-		return false;
-	}
-}
-
-if (isEntry()) {
+/*
+ * Claude runs this file as the hook. Tests import it with PRIVATE_AI_HOOK_IMPORT=1 set, so importing runs nothing. Otherwise
+ * it always runs: a missing or unexpected entry point can't make it allow calls. pai-code unsets the variable as well.
+ */
+if (process.env.PRIVATE_AI_HOOK_IMPORT !== "1") {
 	try {
 		process.exitCode = run(process.argv.slice(2), readFileSync(0, "utf8"));
 	} catch {

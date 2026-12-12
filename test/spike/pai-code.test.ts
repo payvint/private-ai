@@ -45,8 +45,9 @@ afterEach(() => {
 	rmSync(base, { recursive: true, force: true });
 });
 
+const paiCodePath = () => join(configDir(roots), "bin", "pai-code");
 const runPaiCode = (cwd: string, args: string[] = []) =>
-	spawnSync(join(configDir(roots), "bin", "pai-code"), args, {
+	spawnSync(paiCodePath(), args, {
 		cwd,
 		encoding: "utf8",
 		env: { PATH: `${bin}:/usr/bin:/bin`, HOME: base, ANTHROPIC_API_KEY: "test-key" },
@@ -66,6 +67,16 @@ describe("pai-code", () => {
 		expect(lines).toContain("ARG=--effort");
 		expect(lines).toContain("ARG=test-effort");
 		expect(lines).toContain("ARG=task");
+	});
+
+	it("ignores a test opt-out set in the shell, so the environment can't turn the hook off", () => {
+		const result = spawnSync(paiCodePath(), ["task"], {
+			cwd: project,
+			encoding: "utf8",
+			env: { PATH: `${bin}:/usr/bin:/bin`, HOME: base, PRIVATE_AI_HOOK_IMPORT: "1" },
+		});
+		expect(result.status).toBe(0);
+		expect(result.stdout.split("\n")).toContain("ARG=task");
 	});
 
 	it("refuses to start outside ~/AI_Work", () => {

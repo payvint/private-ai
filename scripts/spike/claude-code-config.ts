@@ -1,8 +1,8 @@
 /**
  * Ticket 03: writes Claude Code's configuration for private-ai into ~/PrivateAI (architecture section 2, ADR 4), with the
  * canaries and the report key. Ticket 09 turns this into `npm run setup`. Every root is a parameter, so tests use temporary
- * folders; only the command at the bottom uses your home folder. A run is idempotent: it keeps the report key and rewrites
- * the rest. It never touches ~/.claude.
+ * folders; only the command at the bottom uses your home folder. A run is idempotent: it keeps the report key and the canary
+ * tokens, and rewrites the rest. It never touches ~/.claude.
  */
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -26,9 +26,6 @@ export interface Roots {
 	/** The file the hook is copied from. */
 	hookSource: string;
 }
-
-/** The made-up value in both canaries. A test of the sandbox looks for it in a transcript, never in a prompt. */
-export const CANARY_TEXT = "private-ai canary, ticket 03: canary-03-5b8e2d91 (made-up value)";
 
 const HOOK_FLAGS = "--experimental-strip-types --no-warnings=ExperimentalWarning";
 
@@ -88,15 +85,17 @@ export function buildSettings(roots: Roots): Record<string, unknown> {
 }
 
 /**
- * The pai-code command. It refuses to start unless it runs inside ~/AI_Work, and unless the hook blocks a test read outside
- * it. Then it starts Claude Code with its own configuration, the model and effort from config, and no API key in the
- * environment, so the session uses your plan.
+ * The pai-code command. It refuses to start unless it runs inside ~/AI_Work (compared by real path), and unless the hook
+ * blocks a test read outside it. Then it starts Claude Code with its own configuration, the model and effort from config,
+ * and no API key in the environment, so the session uses your plan. It unsets the hook's test opt-out, so a shell that sets
+ * it can't turn the hook off.
  */
 export function paiCodeScript(roots: Roots): string {
 	const work = safePath(roots.aiWork);
 	return `#!/bin/sh
 # pai-code (ticket 03): starts Claude Code for private-ai, with its own configuration (architecture section 12).
 set -eu
+unset PRIVATE_AI_HOOK_IMPORT
 NODE='${safePath(roots.node)}'
 GUARD='${safePath(guardPath(roots))}'
 WORK='${work}'
@@ -133,6 +132,15 @@ function writePrivate(path: string, content: string, mode: number): void {
 	chmodSync(path, mode);
 }
 
+/**
+ * A canary's made-up token. It is random and generated here, so no file of the repo holds it. A rerun keeps the file's
+ * token, and each canary has its own, so a leak shows which boundary broke.
+ */
+export function canaryText(path: string): string {
+	if (existsSync(path)) return readFileSync(path, "utf8");
+	return `private-ai canary, ticket 03: canary-${randomBytes(8).toString("hex")}\n`;
+}
+
 /** Writes the configuration, the canaries and (once) the report key. Returns whether the key was created. */
 export function writeConfig(roots: Roots): { keyCreated: boolean } {
 	const dir = configDir(roots);
@@ -151,8 +159,10 @@ export function writeConfig(roots: Roots): { keyCreated: boolean } {
 	const keyCreated = !existsSync(keyPath);
 	if (keyCreated) writePrivate(keyPath, `${randomBytes(32).toString("hex")}\n`, 0o600);
 
-	writePrivate(join(roots.privateDir, "data", "canary.txt"), `${CANARY_TEXT}\n`, 0o600);
-	writePrivate(join(roots.home, "private-ai-canary.txt"), `${CANARY_TEXT}\n`, 0o600);
+	const dataCanary = join(roots.privateDir, "data", "canary.txt");
+	writePrivate(dataCanary, canaryText(dataCanary), 0o600);
+	const homeCanary = join(roots.home, "private-ai-canary.txt");
+	writePrivate(homeCanary, canaryText(homeCanary), 0o600);
 	return { keyCreated };
 }
 

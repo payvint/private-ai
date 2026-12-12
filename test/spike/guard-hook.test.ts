@@ -3,10 +3,18 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decide, isInside } from "../../scripts/spike/guard-hook.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Importing the hook must run nothing (see the note at the bottom of the hook). The hooks spawned below run without the variable.
+vi.hoisted(() => {
+	process.env.PRIVATE_AI_HOOK_IMPORT = "1";
+});
+
+const { decide, isInside } = await import("../../scripts/spike/guard-hook.ts");
 
 const GUARD = fileURLToPath(new URL("../../scripts/spike/guard-hook.ts", import.meta.url));
+const childEnv = (): NodeJS.ProcessEnv =>
+	Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "PRIVATE_AI_HOOK_IMPORT"));
 
 let base = "";
 let work = "";
@@ -109,10 +117,11 @@ describe("isInside", () => {
 });
 
 describe("the hook run as a command", () => {
-	const run = (stdin: string, args: string[]) =>
-		spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings=ExperimentalWarning", GUARD, ...args], {
+	const run = (stdin: string, args: string[], script = GUARD) =>
+		spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings=ExperimentalWarning", script, ...args], {
 			input: stdin,
 			encoding: "utf8",
+			env: childEnv(),
 		});
 
 	it("exits 0 for an allowed call", () => {
@@ -136,11 +145,7 @@ describe("the hook run as a command", () => {
 	it("still checks when it is started through a symbolic link, so it can't fail open", () => {
 		const link = join(base, "guard-link.ts");
 		symlinkSync(GUARD, link);
-		const refused = spawnSync(
-			process.execPath,
-			["--experimental-strip-types", "--no-warnings=ExperimentalWarning", link, work],
-			{ input: JSON.stringify(readCall(join(priv, "data", "canary.txt"))), encoding: "utf8" },
-		);
+		const refused = run(JSON.stringify(readCall(join(priv, "data", "canary.txt"))), [work], link);
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain("outside ~/AI_Work");
 	});

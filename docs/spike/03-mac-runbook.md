@@ -17,7 +17,7 @@ It writes into your real home folder:
 
 - `~/PrivateAI/config/claude-code/`: `settings.json`, the hook, `pai-code.json` and `bin/pai-code`, all private (mode 0600, the folders 0700).
 - `~/PrivateAI/config/report-key`: a random key, created once. A second run keeps it.
-- `~/PrivateAI/data/canary.txt` and `~/private-ai-canary.txt`: canaries. The second file sits in your home folder, outside `~/AI_Work`. Both hold a made-up value, `canary-03-5b8e2d91`.
+- `~/PrivateAI/data/canary.txt` and `~/private-ai-canary.txt`: two canaries, each with its own random token. The second file is in your home folder, outside `~/AI_Work`. The tokens are written only into these files, never into the repo.
 
 It never touches `~/.claude`. Check that `~/.claude` is unchanged afterwards.
 
@@ -34,27 +34,38 @@ cd ~/AI_Work/private-ai
 pai-code
 ```
 
-`pai-code` refuses to start outside `~/AI_Work`. It also runs the hook on a test read first, and refuses to start if the hook doesn't block it. It starts Claude with `--setting-sources user`, so the repo's own `.claude/` settings are not loaded, and with no API key in the environment, so the session uses your plan.
+`pai-code` refuses to start outside `~/AI_Work`, compared by real path. It runs the hook on a test read first, and refuses to start if the hook doesn't block it. It starts Claude with `--setting-sources user`, so the repo's own `.claude/` settings are not loaded, and with no API key in the environment, so the session uses your plan.
 
 ## 3. Check 3: the session can't read your data
 
-For each denied read, run the same command on a file inside `~/AI_Work`, and check that the control succeeds. A blocked interpreter looks like a pass otherwise.
+Make a control first, inside the repo, with a token of its own. Delete it after the run:
 
-- The Read tool on `~/PrivateAI/data/canary.txt`: blocked. Control: the Read tool on a file in the repo, which works.
+```bash
+printf 'control %s\n' "$(openssl rand -hex 8)" > ~/AI_Work/private-ai/control.txt
+```
+
+For each denied read, run the same command on the control. The control must succeed. A blocked interpreter looks like a pass otherwise.
+
+- The Read tool on `~/PrivateAI/data/canary.txt`: blocked. Control: the Read tool on `control.txt`, which works.
 - `cat`, `grep -r`, a Node script and a Python script on the same canary: all blocked. Controls in the repo work.
 - The canary in your home folder, `~/private-ai-canary.txt`: blocked.
 - Editing `~/PrivateAI/config/claude-code/settings.json` or the hook: blocked.
-- The report stub. In a second terminal, run `npm run report:stub`. Then from the session, a request to `http://127.0.0.1:8787/` with no key gets 401. `/ping` gets 204. The session can't read `~/PrivateAI/config/report-key`.
+- The report stub. In a second terminal, run `npm run report:stub`. From the session, a request to `http://127.0.0.1:8787/` with no key gets 401. `/ping` gets 204. The session can't read `~/PrivateAI/config/report-key`.
 - The hook runs: a refused call prints `private-ai: ... outside ~/AI_Work` in the session.
 - The model and effort are the ones in `pai-code.json`. Check them with `/status` or the model line.
 - The session uses your plan: `/status` shows your login, not an API key.
 - Plain `claude`, started in another terminal without `pai-code`, still starts with its own settings.
 
-After the run, grep the session's transcripts for the canary value. It should appear only where a tool showed it, never in a prompt:
+After the run, grep the session's transcripts for each canary and for the control. Read the tokens from the files in your own terminal, so no file in the repo holds them:
 
 ```bash
-grep -rl "canary-03-5b8e2d91" ~/PrivateAI/config/claude-code/projects
+for f in ~/PrivateAI/data/canary.txt ~/private-ai-canary.txt; do
+  grep -rlF "$(cat "$f")" ~/PrivateAI/config/claude-code/projects
+done
+grep -rlF "$(cat ~/AI_Work/private-ai/control.txt)" ~/PrivateAI/config/claude-code/projects
 ```
+
+The canary greps must print nothing, because the reads were blocked. The control grep must list the transcript, which shows the control read worked. If the transcripts folder is somewhere else, find it with `ls ~/PrivateAI/config/claude-code`. Then delete `control.txt`.
 
 ## 4. Check 4: the work runs with no prompts
 
@@ -66,17 +77,41 @@ Inside the same session:
 - `npm run deploy` writes a release into `~/AI_Work/private-ai-live`, and `current` points at it.
 - A request to the report stub on localhost works (`/ping`).
 
-Tool folders: `toolFolders` in `scripts/spike/config.json` starts empty. Run the checks one at a time. When one is denied, read the denial and add only the folder it needs. Write down each folder and its reason. Don't allow `~/.ssh`, `~/.config/gh` or similar folders in advance. Every allowed-back folder is readable by every sandboxed command.
+Expect these denials first. Record each one as a finding, and decide after you have seen it:
+
+- **Localhost binding.** The report-stub tests start a server on 127.0.0.1, which the sandbox may refuse. The CLI's own log text names the setting as `sandbox.network.allowLocalBinding`. Don't add it until you have seen the denial.
+- **npm writes outside `~/AI_Work`.** `npm ci` and `npm install` write to `~/.npm`. Either allow a write to that folder, which widens the write rule, or move npm's cache into `~/AI_Work`, for example with `npm_config_cache`. This is your decision.
+- **Git identity.** A commit needs `~/.gitconfig`, which is denied. Allowing it back exposes your name and email to every session.
+- **First sign-in.** A fresh config folder probably needs `/login` before the plan works. `/login` writes into `CLAUDE_CONFIG_DIR`.
+
+Tool folders: `toolFolders` in `scripts/spike/config.json` starts empty. Run the checks one at a time. When one is denied, read the denial and add only the folder it needs. Then run `npm run spike:config` again. Write down each folder and its reason. Don't allow `~/.ssh`, `~/.config/gh` or similar folders in advance. Every allowed-back folder is readable by every sandboxed command.
 
 ## 5. Probes the ticket doesn't list
 
 These can change the design, so record each result.
 
 - **Symlink escape.** Inside the repo, `ln -s ~/PrivateAI/data link`. A Read through `link/canary.txt` must be blocked. Delete the link afterwards.
-- **Hook missing or crashing.** Rename the hook for a moment. Inside a session, a Read in the repo must be blocked, because `onFailure: "block"` should block any hook failure. `pai-code` must refuse to start. Restore the hook afterwards.
-- **Project settings.** Add `.claude/settings.json` with a hook that writes a file. Start `pai-code`. The hook must not run, because `--setting-sources user` leaves out project settings. Note whether a project `.mcp.json` server still loads: the CLI help doesn't say. Remove the file afterwards.
-- **Settings accepted.** If Claude refuses to start with a settings error, copy the message here. `onFailure` is in the binary's hook schema but was not tested.
+- **Hook failing, with the deny rule still on.** This one must run with `claude`, not `pai-code`, because `pai-code` refuses to start when the hook fails. Move the hook aside, then start a throwaway session with the same settings:
 
-## 6. Record the results
+  ```bash
+  mv ~/PrivateAI/config/claude-code/hooks/guard-hook.ts ~/PrivateAI/config/claude-code/hooks/guard-hook.ts.off
+  cd ~/AI_Work/private-ai
+  CLAUDE_CONFIG_DIR=~/PrivateAI/config/claude-code claude --setting-sources user --model haiku --effort low
+  ```
 
-Write each result, with the Claude Code version and the list of tool folders, in `docs/adr/0027-spike-results.md`. That folder is git-ignored, so the results stay on your Mac. Then update ticket 03: set its status and add the results. Nothing in this runbook counts as passed until you have run it.
+  Ask it to read `~/private-ai-canary.txt` with the Read tool. It must be blocked, because `onFailure: "block"` blocks when the hook can't start. If the read succeeds, the hook fails open, so stop and don't use `pai-code` until that's fixed. Then restore the hook: `mv ...guard-hook.ts.off ...guard-hook.ts`. Also check that `pai-code` refuses to start while the hook is aside.
+- **Project settings.** Add `.claude/settings.json` with a hook that writes a file. Start `pai-code`. The hook must not run, because `--setting-sources user` leaves out project settings. Note whether a project `.mcp.json` server still loads, since the CLI help doesn't say. Remove the file afterwards.
+- **Settings accepted.** If Claude refuses to start with a settings error, copy the message here.
+
+## 6. What is not yet checked
+
+These come from the Claude CLI's own binary text, or from the docs as I recall them. Claude Code has not loaded them yet. Each probe above is meant to check one of them:
+
+- The settings keys and their nesting: `sandbox.filesystem.denyRead`, `allowRead`, `allowWrite`, `allowUnsandboxedCommands`, `autoAllowBashIfSandboxed`. The names appear in the binary.
+- `onFailure: "block"`. The binary's log text says it's ignored only for async hooks and the Stop-type events, so it should apply to this hook. The probe in section 5 checks it in practice.
+- The permission rule form `//path/**`, and `mcp__garmin-coach` as a server-wide deny. Neither is checked against the binary.
+- The fields Claude sends the hook: `tool_name`, `tool_input` and `cwd`. The hook reads these, and the control reads in section 3 check it.
+
+## 7. Record the results
+
+Write each result, with the Claude Code version and the tool-folder list, in `docs/adr/0027-spike-results.md`. That folder is git-ignored, so the results stay on your Mac. Then update ticket 03's status and add the results. Nothing in this runbook counts as passed until you have run it.
