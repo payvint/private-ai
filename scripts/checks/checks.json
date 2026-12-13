@@ -6,5 +6,5 @@
 	],
 	"include": ["src/**/*.ts"],
 	"mutate": ["src/config.ts", "src/privacy/**/*.ts", "src/intake/**/*.ts"],
-	"thresholds": { "crap": 30, "coverage": 90, "mutation": 90 }
+	"thresholds": { "crap": 10, "coverage": 90, "mutation": 90 }
 }
