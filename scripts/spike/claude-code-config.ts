@@ -1,8 +1,9 @@
 /**
  * Ticket 03: writes Claude Code's configuration for private-ai into ~/PrivateAI (architecture section 2, ADR 4), with the
- * canaries and the report key. Ticket 09 turns this into `npm run setup`. Every root is a parameter, so tests use temporary
- * folders; only the command at the bottom uses your home folder. A run is idempotent: it keeps the report key and the canary
- * tokens, and rewrites the rest. It never touches ~/.claude.
+ * canaries, the report key and the state file that marks Claude Code's first-run setup as done. Ticket 09 turns this into
+ * `npm run setup`. Every root is a parameter, so tests use temporary folders; only the command at the bottom uses your home
+ * folder. A run is idempotent: it keeps the report key, the canary tokens and every key of the state file (the login is
+ * there), and rewrites the rest. It never touches ~/.claude.
  */
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -141,13 +142,54 @@ export function canaryText(path: string): string {
 	return `private-ai canary, ticket 03: canary-${randomBytes(8).toString("hex")}\n`;
 }
 
-/** Writes the configuration, the canaries and (once) the report key. Returns whether the key was created. */
+/** Claude Code's state file in the config folder. The login is kept there, so the file is merged, never replaced. */
+export function claudeStatePath(roots: Roots): string {
+	return join(configDir(roots), ".claude.json");
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readStateObject(path: string): Record<string, unknown> {
+	let value: unknown;
+	try {
+		value = JSON.parse(readFileSync(path, "utf8"));
+	} catch {
+		throw new Error(`${path} is not valid JSON; nothing was changed`);
+	}
+	if (!isObject(value)) throw new Error(`${path} must hold a JSON object; nothing was changed`);
+	return value;
+}
+
+/**
+ * Marks the first-run setup done, and the trust dialog accepted for ~/AI_Work/private-ai, in Claude Code's state file, so a
+ * new config folder doesn't ask them again. Every other key stays, the login included. A file that is not a JSON object
+ * throws before anything is written.
+ */
+export function seedClaudeState(roots: Roots): void {
+	const path = claudeStatePath(roots);
+	const state: Record<string, unknown> = existsSync(path) ? readStateObject(path) : {};
+	const folder = join(roots.aiWork, "private-ai");
+	const projects: Record<string, unknown> = isObject(state.projects) ? state.projects : {};
+	const existing = projects[folder];
+	const project = isObject(existing) ? existing : {};
+	const seeded = {
+		...state,
+		hasCompletedOnboarding: true,
+		projects: { ...projects, [folder]: { ...project, hasTrustDialogAccepted: true } },
+	};
+	writePrivate(path, `${JSON.stringify(seeded, null, 2)}\n`, 0o600);
+}
+
+/** Writes the configuration, the canaries, the state file and (once) the report key. Returns whether the key was created. */
 export function writeConfig(roots: Roots): { keyCreated: boolean } {
 	const dir = configDir(roots);
 	for (const folder of [roots.privateDir, join(roots.privateDir, "config"), dir, join(dir, "hooks"), join(dir, "bin")]) {
 		makeFolder(folder);
 	}
 	makeFolder(join(roots.privateDir, "data"));
+	seedClaudeState(roots);
 
 	writePrivate(join(dir, "settings.json"), `${JSON.stringify(buildSettings(roots), null, 2)}\n`, 0o600);
 	writePrivate(guardPath(roots), readFileSync(roots.hookSource, "utf8"), 0o600);

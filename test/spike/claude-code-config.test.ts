@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +129,77 @@ describe("writeConfig", () => {
 			effort: "test-effort",
 		});
 		expect(existsSync(join(base, ".claude"))).toBe(false);
+	});
+});
+
+describe("Claude Code's state file", () => {
+	const statePath = () => join(configDir(roots), ".claude.json");
+	const folder = () => join(roots.aiWork, "private-ai");
+	const writeState = (text: string) => {
+		mkdirSync(configDir(roots), { recursive: true });
+		writeFileSync(statePath(), text);
+	};
+	const stateOnDisk = () => JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>;
+
+	it("gets the first-run flags, with mode 0600, when there is no file", () => {
+		writeConfig(roots);
+		expect(stateOnDisk()).toEqual({
+			hasCompletedOnboarding: true,
+			projects: { [folder()]: { hasTrustDialogAccepted: true } },
+		});
+		expect(mode(statePath())).toBe(0o600);
+	});
+
+	it("keeps the login and the other projects, and makes the file private again", () => {
+		writeState(
+			JSON.stringify({
+				userID: "synthetic-user",
+				oauthAccount: { accountUuid: "synthetic-account" },
+				projects: { "/synthetic/other": { allowedTools: ["Read"] } },
+			}),
+		);
+		chmodSync(statePath(), 0o644);
+		writeConfig(roots);
+		expect(stateOnDisk()).toEqual({
+			userID: "synthetic-user",
+			oauthAccount: { accountUuid: "synthetic-account" },
+			hasCompletedOnboarding: true,
+			projects: {
+				"/synthetic/other": { allowedTools: ["Read"] },
+				[folder()]: { hasTrustDialogAccepted: true },
+			},
+		});
+		expect(mode(statePath())).toBe(0o600);
+	});
+
+	it("keeps the other fields of an entry for the trusted folder", () => {
+		writeState(JSON.stringify({ projects: { [folder()]: { allowedTools: ["Bash"], hasTrustDialogAccepted: false } } }));
+		writeConfig(roots);
+		expect(stateOnDisk().projects).toEqual({ [folder()]: { allowedTools: ["Bash"], hasTrustDialogAccepted: true } });
+	});
+
+	it("replaces a projects value that is not an object", () => {
+		writeState(JSON.stringify({ userID: "synthetic-user", projects: "not an object" }));
+		writeConfig(roots);
+		expect(stateOnDisk()).toEqual({
+			userID: "synthetic-user",
+			hasCompletedOnboarding: true,
+			projects: { [folder()]: { hasTrustDialogAccepted: true } },
+		});
+	});
+
+	it("refuses invalid JSON, changes nothing, and writes no settings", () => {
+		writeState("{ not json");
+		expect(() => writeConfig(roots)).toThrow(/not valid JSON/);
+		expect(readFileSync(statePath(), "utf8")).toBe("{ not json");
+		expect(existsSync(join(configDir(roots), "settings.json"))).toBe(false);
+	});
+
+	it("refuses a JSON list, changes nothing, and writes no settings", () => {
+		writeState("[]");
+		expect(() => writeConfig(roots)).toThrow(/JSON object/);
+		expect(readFileSync(statePath(), "utf8")).toBe("[]");
+		expect(existsSync(join(configDir(roots), "settings.json"))).toBe(false);
 	});
 });
 

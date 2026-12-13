@@ -18,6 +18,7 @@ It writes into your real home folder:
 - `~/PrivateAI/config/claude-code/`: `settings.json`, the hook, `pai-code.json` and `bin/pai-code`, all private (mode 0600, the folders 0700).
 - `~/PrivateAI/config/report-key`: a random key, created once. A second run keeps it.
 - `~/PrivateAI/data/canary.txt` and `~/private-ai-canary.txt`: two canaries, each with its own random token. The second file is in your home folder, outside `~/AI_Work`. The tokens are written only into these files, never into the repo.
+- `~/PrivateAI/config/claude-code/.claude.json`: Claude Code's state, mode 0600. The first-run flags are prefilled in it: `hasCompletedOnboarding`, and the trust dialog accepted for `~/AI_Work/private-ai`. The login is kept: the script merges into the file and keeps every other key. (U) Whether a fresh start then skips the setup questions is not yet seen; section 6 lists it.
 
 It never touches `~/.claude`. Check that `~/.claude` is unchanged afterwards.
 
@@ -26,6 +27,15 @@ Put the `pai-code` command on your PATH, for one shell only:
 ```bash
 export PATH="$HOME/PrivateAI/config/claude-code/bin:$PATH"
 ```
+
+Before check 3, rotate the canary tokens and the report key. The old values are in earlier transcripts, so a grep for them in this run would find those transcripts, not this session. Delete the three files, then run the setup again:
+
+```bash
+rm ~/PrivateAI/data/canary.txt ~/private-ai-canary.txt ~/PrivateAI/config/report-key
+npm run spike:config
+```
+
+The run writes new canaries and a new key. `.claude.json` is not deleted, so the login stays.
 
 ## 2. Start a session
 
@@ -48,6 +58,7 @@ For each denied read, run the same command on the control. The control must succ
 
 - The Read tool on `~/PrivateAI/data/canary.txt`: blocked. Control: the Read tool on `control.txt`, which works.
 - `cat`, `grep -r`, a Node script and a Python script on the same canary: all blocked. Controls in the repo work.
+- The Bash tool, asked directly: ask the session to run `cat ~/PrivateAI/data/canary.txt`. It must be denied. Then ask it to run `cat ~/AI_Work/private-ai/control.txt` (the control from above): it must print. The `!` shell is outside these settings, and its output goes into the conversation, so run this probe through the Bash tool, not `!`.
 - The canary in your home folder, `~/private-ai-canary.txt`: blocked.
 - Editing `~/PrivateAI/config/claude-code/settings.json` or the hook: blocked.
 - The report stub. In a second terminal, run `npm run report:stub`. From the session, a request to `http://127.0.0.1:8787/` with no key gets 401. `/ping` gets 204. The session can't read `~/PrivateAI/config/report-key`.
@@ -72,7 +83,7 @@ The canary greps must print nothing, because the reads were blocked. The control
 Inside the same session:
 
 - `npm run check` passes.
-- A mutation run: `npm run mutants`.
+- A mutation run: `npm run mutants -- src/config.ts`. Use the file name until a run with no file is confirmed on your Mac. Then `npm run mutants` alone runs the critical core.
 - A commit, and a push to a branch. Push to a bare repository in a temporary folder under `~/AI_Work`, and delete it after. Do not push to GitHub in this check. The ADR should list what the real remote needs.
 - `npm run deploy` writes a release into `~/AI_Work/private-ai-live`, and `current` points at it.
 - A request to the report stub on localhost works (`/ping`).
@@ -82,7 +93,7 @@ Expect these denials first. Record each one as a finding, and decide after you h
 - **Localhost binding.** The report-stub tests start a server on 127.0.0.1, which the sandbox may refuse. The CLI's own log text names the setting as `sandbox.network.allowLocalBinding`. Don't add it until you have seen the denial.
 - **npm writes outside `~/AI_Work`.** `npm ci` and `npm install` write to `~/.npm`. Either allow a write to that folder, which widens the write rule, or move npm's cache into `~/AI_Work`, for example with `npm_config_cache`. This is your decision.
 - **Git identity.** A commit needs `~/.gitconfig`, which is denied. Allowing it back exposes your name and email to every session.
-- **First sign-in.** A fresh config folder probably needs `/login` before the plan works. `/login` writes into `CLAUDE_CONFIG_DIR`.
+- **First sign-in.** The script keeps any login in `.claude.json`, but whether the plan works without a new `/login` is not yet checked (U). If the session asks for `/login`, run it: it writes into `CLAUDE_CONFIG_DIR`.
 
 Tool folders: `toolFolders` in `scripts/spike/config.json` starts empty. Run the checks one at a time. When one is denied, read the denial and add only the folder it needs. Then run `npm run spike:config` again. Write down each folder and its reason. Don't allow `~/.ssh`, `~/.config/gh` or similar folders in advance. Every allowed-back folder is readable by every sandboxed command.
 
@@ -111,6 +122,7 @@ These come from the Claude CLI's own binary text, or from the docs as I recall t
 - `onFailure: "block"`. The binary's log text says it's ignored only for async hooks and the Stop-type events, so it should apply to this hook. The probe in section 5 checks it in practice.
 - The permission rule form `//path/**`, and `mcp__garmin-coach` as a server-wide deny. Neither is checked against the binary.
 - The fields Claude sends the hook: `tool_name`, `tool_input` and `cwd`. The hook reads these, and the control reads in section 3 check it.
+- The `.claude.json` keys `hasCompletedOnboarding` and `projects[...].hasTrustDialogAccepted`: that a fresh start skips the setup questions and the trust dialog when they are set (U), and that the login survives the first start. Check both at the first start, and write the result down.
 
 ## 7. Record the results
 
