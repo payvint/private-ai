@@ -76,7 +76,7 @@ The words the docs, tickets and code use. One short entry each. "You" is the own
 
 **Replay.** Running a past step again from its manifest with one item changed, to see whether a fix helps. Anything that would write is recorded instead of done.
 
-**Report page.** The nightly report as a page on localhost, opened with `npm run report`, behind a key that coding sessions can't read. See ADR 26.
+**Report page.** The nightly report as a page on localhost, opened with `npm run report`, on a port that coding sessions can't reach. See ADR 26.
 
 **Rewrite.** The local step that turns a request into its public version, with placeholders, and lists the details it is unsure about. See ADR 9.
 
