@@ -28,7 +28,7 @@ let base = "";
 let roots: Roots;
 
 beforeEach(() => {
-	base = mkdtempSync(join(tmpdir(), "pai-ticket03-config-"));
+	base = mkdtempSync(join(tmpdir(), "private-ai-config-"));
 	roots = {
 		home: base,
 		aiWork: join(base, "AI_Work"),

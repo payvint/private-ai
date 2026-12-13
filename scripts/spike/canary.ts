@@ -1,5 +1,5 @@
 /**
- * `npm run canary` (ticket 02; architecture section 3): the spike again, to run before each Claude Code SDK update. It makes
+ * `npm run canary`: the spike again, to run before each Claude Code SDK update. It makes
  * one real request on your plan, so run it on the Mac. The exit code is 0 only when every check passes.
  */
 import { pathToFileURL } from "node:url";

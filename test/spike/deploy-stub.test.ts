@@ -7,7 +7,7 @@ import { deployStub } from "../../scripts/spike/deploy-stub.ts";
 let live = "";
 
 beforeEach(() => {
-	live = mkdtempSync(join(tmpdir(), "pai-ticket03-live-"));
+	live = mkdtempSync(join(tmpdir(), "private-ai-live-"));
 });
 
 afterEach(() => {

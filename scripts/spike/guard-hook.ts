@@ -1,5 +1,5 @@
 /**
- * Ticket 03: the PreToolUse hook for Claude Code sessions started with `pai-code` (architecture section 2, ADR 4). It allows a
+ * The PreToolUse hook for Claude Code sessions started with `pai-code`. It allows a
  * file tool call only when its path is inside ~/AI_Work, after following symlinks. The setup script copies this file into
  * ~/PrivateAI, so a coding session can't change what runs. It fails closed: any failure exits 2, which blocks the call.
  *

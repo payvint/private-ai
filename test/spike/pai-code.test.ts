@@ -23,7 +23,7 @@ let project = "";
 let bin = "";
 
 beforeEach(() => {
-	base = mkdtempSync(join(tmpdir(), "pai-ticket03-code-"));
+	base = mkdtempSync(join(tmpdir(), "private-ai-code-"));
 	roots = {
 		home: base,
 		aiWork: join(base, "AI_Work"),

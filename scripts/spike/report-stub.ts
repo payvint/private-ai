@@ -1,5 +1,5 @@
 /**
- * Ticket 03: a stub of the report page (architecture section 2, "The report page"). It listens on 127.0.0.1 only. It answers
+ * A stub of the report page. It listens on 127.0.0.1 only. It answers
  * /ping with 204 and nothing else without the key from ~/PrivateAI/config, which no coding session can read. The key is
  * compared in constant time, and the server never prints it.
  */

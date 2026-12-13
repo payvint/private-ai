@@ -48,7 +48,7 @@ describe("sourceFiles", () => {
 	let base = "";
 
 	beforeEach(() => {
-		base = mkdtempSync(join(tmpdir(), "pai-ticket03-mutants-"));
+		base = mkdtempSync(join(tmpdir(), "private-ai-mutants-"));
 	});
 
 	afterEach(() => {

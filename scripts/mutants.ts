@@ -1,5 +1,5 @@
 /**
- * Mutation testing of named files (ADR 22): a quiet Stryker run and a short result to act on.
+ * Mutation testing of named files: a quiet Stryker run and a short result to act on.
  *
  * Usage: npm run mutants -- [file.ts ...] [--show N]
  *

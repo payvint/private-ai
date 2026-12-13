@@ -1,7 +1,6 @@
 /**
- * Ticket 03: writes Claude Code's configuration for private-ai into ~/PrivateAI (architecture section 2, ADR 4), with the
- * canaries, the report key and the state file that marks Claude Code's first-run setup as done. Ticket 09 turns this into
- * `npm run setup`. Every root is a parameter, so tests use temporary folders; only the command at the bottom uses your home
+ * Writes Claude Code's configuration for private-ai into ~/PrivateAI, with the canaries, the report key and the state file
+ * that marks Claude Code's first-run setup as done. The setup command, `npm run setup`, will run this. Every root is a parameter, so tests use temporary folders; only the command at the bottom uses your home
  * folder. A run is idempotent: it keeps the report key, the canary tokens and every key of the state file (the login is
  * there), and rewrites the rest. It never touches ~/.claude.
  */
@@ -94,7 +93,7 @@ export function buildSettings(roots: Roots): Record<string, unknown> {
 export function paiCodeScript(roots: Roots): string {
 	const work = safePath(roots.aiWork);
 	return `#!/bin/sh
-# pai-code (ticket 03): starts Claude Code for private-ai, with its own configuration (architecture section 12).
+# pai-code: starts Claude Code for private-ai, with its own configuration.
 set -eu
 unset PRIVATE_AI_HOOK_IMPORT
 NODE='${safePath(roots.node)}'
@@ -139,7 +138,7 @@ function writePrivate(path: string, content: string, mode: number): void {
  */
 export function canaryText(path: string): string {
 	if (existsSync(path)) return readFileSync(path, "utf8");
-	return `private-ai canary, ticket 03: canary-${randomBytes(8).toString("hex")}\n`;
+	return `private-ai canary: canary-${randomBytes(8).toString("hex")}\n`;
 }
 
 /** Claude Code's state file in the config folder. The login is kept there, so the file is merged, never replaced. */

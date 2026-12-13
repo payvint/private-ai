@@ -1,5 +1,5 @@
 /**
- * Ticket 03: the stub of `npm run deploy` (architecture section 2). Until ticket 10 it builds nothing. It lays out a release
+ * The stub of `npm run deploy`. Until the real deploy exists, it builds nothing. It lays out a release
  * folder in the live copy and points `current` at it, so the layout and the switch can be checked.
  */
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -17,7 +17,7 @@ export function deployStub(liveRoot: string, version: string, now: Date): string
 	const name = `${version}-${stamp(now)}`;
 	const release = join(liveRoot, "releases", name);
 	mkdirSync(release, { recursive: true });
-	writeFileSync(join(release, "RELEASE.txt"), `stub release ${name}: builds nothing yet (ticket 10)\n`);
+	writeFileSync(join(release, "RELEASE.txt"), `stub release ${name}: builds nothing yet\n`);
 
 	const link = join(liveRoot, `.current-${process.pid}`);
 	rmSync(link, { force: true });

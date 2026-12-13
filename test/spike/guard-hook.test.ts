@@ -22,7 +22,7 @@ let project = "";
 let priv = "";
 
 beforeEach(() => {
-	base = mkdtempSync(join(tmpdir(), "pai-ticket03-hook-"));
+	base = mkdtempSync(join(tmpdir(), "private-ai-hook-"));
 	work = join(base, "AI_Work");
 	project = join(work, "private-ai");
 	priv = join(base, "PrivateAI");

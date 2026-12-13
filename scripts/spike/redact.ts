@@ -1,5 +1,5 @@
 /**
- * The checks of the spike (ticket 02) on its request log. Pure: no files and no network, so the tests run them on made-up
+ * The checks of the spike on its request log. Pure: no files and no network, so the tests run them on made-up
  * records.
  */
 
@@ -43,7 +43,7 @@ export function redactHeaders(headers: HeaderMap): Record<string, string | strin
 	return kept;
 }
 
-/** The checks of ticket 02 on the records of one run: the request holds our text, and nothing else of ours. */
+/** The checks on the records of one run: the request holds our text, and nothing else of ours. */
 export function checkLog(records: readonly LogRecord[], expect: Expectations): Finding[] {
 	const bodies = records.filter((record) => record.kind === "request").map((record) => record.body);
 	const secretNames = [...new Set(records.flatMap((record) => Object.keys(record.headers)).filter((name) => SECRET_HEADERS.has(name)))];

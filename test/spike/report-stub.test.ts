@@ -10,7 +10,7 @@ let base = "";
 let stub: ReportStub | undefined;
 
 beforeEach(() => {
-	base = mkdtempSync(join(tmpdir(), "pai-ticket03-report-"));
+	base = mkdtempSync(join(tmpdir(), "private-ai-report-"));
 });
 
 afterEach(async () => {
