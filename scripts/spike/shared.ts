@@ -9,8 +9,12 @@ import { fileURLToPath } from "node:url";
 
 import { CONFIG } from "../../src/config.ts";
 
-/** The spike's raw output. It is git-ignored, and private: mode 0600 in folders of mode 0700 (CLAUDE.md). */
-export const SPIKE_DIR = join(fileURLToPath(new URL("../../", import.meta.url)), CONFIG.spike.repoFolder);
+/**
+ * The spike's folder in the repo. It is git-ignored by name (.gitignore), so the name is code, not config: a rename there would
+ * expose the raw log. The raw output is private: mode 0600 in folders of mode 0700 (CLAUDE.md).
+ */
+const SPIKE_FOLDER = ".spike";
+export const SPIKE_DIR = join(fileURLToPath(new URL("../../", import.meta.url)), SPIKE_FOLDER);
 export const REQUEST_LOG = `${SPIKE_DIR}/requests.jsonl`;
 
 export const CANARY = "canary-7c1e4f2a-spike";

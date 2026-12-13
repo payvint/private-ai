@@ -4,7 +4,7 @@
  */
 import { createServer, type Server } from "node:http";
 import { asTaskId, type Spike } from "./durable.ts";
-import { CONFIG } from "../config.ts";
+import { CONFIG, LOOPBACK } from "../config.ts";
 
 export const SPIKE_PORT = CONFIG.network.spikePort;
 const MAX_SECONDS = CONFIG.spike.maxSleepSeconds;
@@ -58,7 +58,7 @@ export async function spikeRoute(spike: Spike, method: string, url: URL, now: ()
 /** The API on 127.0.0.1, on the given port (0 for any free port). */
 export function serveSpike(spike: Spike, port: number, now: () => number = Date.now): Promise<Server> {
 	const server = createServer((request, response) => {
-		const url = new URL(request.url ?? "/", `http://${CONFIG.network.host}`);
+		const url = new URL(request.url ?? "/", `http://${LOOPBACK}`);
 		spikeRoute(spike, request.method ?? "", url, now).then((reply) => {
 			response.writeHead(reply.status, { "content-type": "application/json" });
 			response.end(JSON.stringify(reply.body));
@@ -69,6 +69,6 @@ export function serveSpike(spike: Spike, port: number, now: () => number = Date.
 	});
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(port, CONFIG.network.host, () => resolve(server));
+		server.listen(port, LOOPBACK, () => resolve(server));
 	});
 }

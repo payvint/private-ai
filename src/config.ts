@@ -15,6 +15,9 @@ import configJson from "../config.json" with { type: "json" };
 /** The app's one config file (config.json), read at start. */
 export const CONFIG = configJson;
 
+/** Local servers listen on this address only. It is a safety rule (CLAUDE.md), so it is code, not config. */
+export const LOOPBACK = "127.0.0.1";
+
 export interface Paths {
 	/** Your private folder. No coding session can read it. */
 	root: string;
@@ -35,7 +38,7 @@ export interface Paths {
 	ollamaUrl: string;
 }
 
-export const DEFAULT_OLLAMA_URL = `http://${CONFIG.network.host}:${CONFIG.network.ollamaPort}`;
+export const DEFAULT_OLLAMA_URL = `http://${LOOPBACK}:${CONFIG.network.ollamaPort}`;
 
 type Env = Readonly<Record<string, string | undefined>>;
 

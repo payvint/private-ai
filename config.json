@@ -19,7 +19,6 @@
 		"settings": "settings.json"
 	},
 	"network": {
-		"host": "127.0.0.1",
 		"ollamaPort": 11434,
 		"reportPort": 8787,
 		"queuePort": 8788,
@@ -65,7 +64,6 @@
 	},
 	"spike": {
 		"dataFolder": "spike",
-		"repoFolder": ".spike",
 		"releaseServer": "server.py",
 		"askDeadlineSeconds": 14400,
 		"maxSleepSeconds": 86400,

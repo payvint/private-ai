@@ -3,7 +3,7 @@
  * local queue, and the report page. Both answer on 127.0.0.1 only.
  */
 import { createServer, type Server } from "node:http";
-import { CONFIG } from "../config.ts";
+import { CONFIG, LOOPBACK } from "../config.ts";
 
 export const REPORT_PORT = CONFIG.network.reportPort;
 export const QUEUE_PORT = CONFIG.network.queuePort;
@@ -31,6 +31,6 @@ export function serveStub(kind: "queue" | "report", port: number): Promise<Serve
 	});
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(port, CONFIG.network.host, () => resolve(server));
+		server.listen(port, LOOPBACK, () => resolve(server));
 	});
 }
