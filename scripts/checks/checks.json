@@ -1,5 +1,5 @@
 {
-	"_comment": "Settings of npm run check (ADR 22). `mutate` is the critical core: the privacy boundary and the public writer, binding and reading, plan checks, local-mode switching, and the nutrition and plan-fitting math. Paths join it as their folders appear. src/config.ts is in it because it keeps every path to your data in one place.",
+	"_comment": "Settings of npm run check. `mutate` is the critical core: the privacy boundary and the public writer, binding and reading, plan checks, local-mode switching, and the nutrition and plan-fitting math. Paths join it as their folders appear. src/config.ts is in it because it keeps every path to your data in one place.",
 	"commands": [
 		{ "name": "typecheck", "run": "npx tsc --noEmit" },
 		{ "name": "lint", "run": "npx biome lint --error-on-warnings ." }

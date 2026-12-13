@@ -1,3 +1,8 @@
 {
-	"model": "haiku"
+	"model": "haiku",
+	"paiCode": {
+		"model": "haiku",
+		"effort": "low"
+	},
+	"toolFolders": []
 }

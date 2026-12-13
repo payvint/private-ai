@@ -1,5 +1,5 @@
 /**
- * Changed lines, from `git diff --unified=0` (ADR 22): the files and the lines of the new version that a change adds or
+ * Changed lines, from `git diff --unified=0`: the files and the lines of the new version that a change adds or
  * edits. Mutation testing runs on the changed files of the critical core.
  */
 

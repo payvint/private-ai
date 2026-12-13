@@ -1,5 +1,5 @@
 /**
- * `npm run check` (ADR 22): the repository's checks, in order, with one verdict each.
+ * `npm run check`: the repository's checks, in order, with one verdict each.
  *
  *   1. the commands of checks.json: the typecheck and the lint;
  *   2. the tests, with V8 coverage;

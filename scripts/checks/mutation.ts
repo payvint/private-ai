@@ -1,5 +1,5 @@
 /**
- * Mutation testing results (ADR 22), read from Stryker's JSON report. Only the critical core is mutated, and a file
+ * Mutation testing results, read from Stryker's JSON report. Only the critical core is mutated, and a file
  * passes when its score reaches the threshold.
  *
  * The score is caught / (caught + survived + not reached), where caught counts killed mutants and timeouts. Mutants

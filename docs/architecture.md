@@ -101,13 +101,13 @@ Approved on 2026-12-12, after seven drafts. From here on it changes through git,
 - **No way around it.** Claude can't retry a blocked command outside the sandbox (`allowUnsandboxedCommands: false`).
 - **No prompts.** Commands inside the sandbox run without asking you.
 - **MCP servers.** Servers that hold personal data, such as your Garmin server, are set up for the service only. A deny rule blocks them in this configuration, in case one is added later.
-- **The report page.** The service shows your nightly report on a page on localhost, and coding sessions can reach localhost, since the dev copy uses the local queue there. So the page answers only with a key kept in `~/PrivateAI/config`, which coding sessions can't read (section 14).
+- **The report page.** The service shows your nightly report on a page on localhost. Coding sessions can reach localhost, since the dev copy uses the local queue there, so the page is on a port they can't reach, while the local queue's port stays open to them. The sandbox has to tell the two apart (U, checked on the Mac). The page has no key (section 14).
 - **The service's own sandbox.**
   - launchd starts the service under a macOS sandbox profile that denies writes into `~/AI_Work`, except the outbox.
   - So deployed code can't leave your data where a coding session could read it, for example in a debug file.
   - The profile also stops the service from changing the profile or its launchd entry.
 
-**What this gives.** There are only two ways from your data to Claude: Claude steps, and the outbox. The gateway checks both. The report page, the one other way out of the service, needs a key that only you have. The operating system closes every other way.
+**What this gives.** There are only two ways from your data to Claude: Claude steps, and the outbox. The gateway checks both. The report page, the one other way out of the service, is on a port that coding sessions can't reach (U). The operating system closes every other way.
 
 **Deploying and control.** These are commands Claude Code can run, and so can you:
 
@@ -118,7 +118,7 @@ Approved on 2026-12-12, after seven drafts. From here on it changes through git,
 - `npm run status` reads `status.json` in the outbox. It shows the live version, uptime, the lanes, recent errors as codes (never message text), and the mode:
   - *Claude,* the normal mode: Claude steps run on Claude;
   - *local:* a limit is reached or Claude can't be reached, so every step runs on the Mac. It shows why, and when Claude is expected back (section 8).
-- `npm run report`, run in your own terminal, opens the nightly report on the Mac (section 14). In a coding session it can't read the page's key, so it fails.
+- `npm run report`, run in your own terminal, opens the nightly report on the Mac (section 14). In a coding session it can't reach the page's port, so it fails (U).
 - Each deploy is logged, and the nightly report lists the day's deploys.
 - No password is needed.
 
@@ -131,7 +131,6 @@ Approved on 2026-12-12, after seven drafts. From here on it changes through git,
 **Setup, once.** `npm run setup`:
 
 - creates `~/PrivateAI`, with mode 0700, and `~/AI_Work/private-ai-live`;
-- creates the report page's key in `~/PrivateAI/config`;
 - creates Claude Code's configuration for private-ai, with the folder rules and the hook, for you to review, and the `pai-code` command;
 - offers the one deny rule for your usual Claude Code settings;
 - installs the service's sandbox profile and its launchd entry, which starts the service when you log in.
@@ -200,7 +199,7 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
 | App log | The service's own events and errors, on the Mac (section 9) |
 | Scheduler | Each job sleeps until its time, as a task; a time missed while the Mac slept runs once when it wakes (section 13) |
 | Nightly job | Report and ratings; the analysis, trace by trace, grouped into problems; one improvement loop per problem; proposals and approvals; bugs from the app log; new workflows; recovery after a crash (section 14) |
-| Report page | Your nightly report on the Mac: a page on localhost, behind a key, where you go through the problems and approve them, as in Telegram (section 14) |
+| Report page | Your nightly report on the Mac: a page on localhost, on a port coding sessions can't reach, where you go through the problems and approve them, as in Telegram (section 14) |
 | Your files | Reads your files with meal and activity statistics into the logs, once you've checked how their columns map (section 11) |
 | Claude Code for private-ai | Its own configuration: the folder rules and the hook, the `/tasks` and `/feedback` commands, the coding table; and `pai-code`, which estimates each coding task and starts the session (sections 2 and 12) |
 | Evaluation | Synthetic sets for each part on its own, and the comparison of designs A, B, C and D (section 15) |
@@ -852,7 +851,7 @@ In local mode, one local session answers instead.
 - You go through it there: [Approve] [Deny] [Comment], the ratings, and [Run] [Don't]. Each choice is the same answer as the Telegram button, recorded once, so whichever you use first counts, and the other one updates.
 - While the run is going, the page shows its progress, with [Stop].
 - Past reports stay listed there.
-- **Only you can open it.** Coding sessions can reach localhost, for the local queue, so the page answers only with a key from `~/PrivateAI/config`, which coding sessions can't read. `npm run report` reads the key and opens the page, and your browser keeps it as a cookie for that page. A request without the key gets nothing.
+- **Only you can open it.** Coding sessions can reach localhost, for the local queue, but not the page's port. The sandbox has to block that port and allow the local queue's (U, checked on the Mac). `npm run report` opens the page in your browser.
 - The page listens only on localhost, so nothing else on your network can reach it.
 
 The run's steps:
@@ -1087,7 +1086,7 @@ private-ai/
 23. **Dependencies.** pi and Claude Code's SDK are pinned exactly, and updated through weekly PRs that pass CI.
 24. **App log.** The service logs its own events and errors on the Mac, apart from the call log. The nightly job reads it and proposes fixes, in public wording you approve.
 25. **Workflows and ops.** An op does one thing and declares its inputs, outputs and labels; it never decides what runs next. A workflow is a fixed plan of ops, with its questions, its reply and what its context needs. Claude's plans and saved plans are made of the same ops.
-26. **The report page.** The nightly report is also a page on localhost, opened with `npm run report` from your own terminal. It answers only with a key kept in `~/PrivateAI/config`, so coding sessions, which can reach localhost, can't read it. A choice made there is the same answer as in Telegram.
+26. **The report page.** The nightly report is also a page on localhost, opened with `npm run report` from your own terminal. It is on a port that coding sessions can't reach, so they can't read it (U). A choice made there is the same answer as in Telegram.
 
 ## 20. Build order
 
@@ -1128,10 +1127,10 @@ That is 20.5 days before the parts that can slip, and 27 with all of them. Your 
 1. **Plan.** A query through Claude Code's SDK works on your plan, and the SDK reports no extra usage in use.
 2. **What is sent.** With our options, the request holds only our system prompt and prompt: no paths, no machine details, nothing from settings. This is checked with a canary value, through the logging proxy, which must work with plan login and log no login header.
 3. **Folder rules and the configuration.** From a session started with `pai-code`:
-   - reading a canary file in `~/PrivateAI/data` fails every way: the Read tool, `cat`, `grep -r`, a Node script and a Python script;
-   - so does reading a canary file elsewhere in your home folder, outside `~/AI_Work`;
+   - reading a test file in `~/PrivateAI/data` fails every way: the Read tool, `cat`, `grep -r`, a Node script and a Python script;
+   - so does reading a test file elsewhere in your home folder, outside `~/AI_Work`;
    - changing its own configuration or the hook script fails;
-   - opening the report page fails without its key;
+   - a coding session can reach the local queue's port on localhost, and can't reach the report page's port (U);
    - the hook runs, and `pai-code` sets the model and effort it chose;
    - it runs on your plan, and your usual `claude` still starts with its own settings.
 4. **Tooling in the sandbox.**
@@ -1186,7 +1185,7 @@ You accepted these on 2026-12-12.
   - It is pinned, it is used only through our interface, and that interface's tests run on every update. Each deploy copies the task file first.
   - If it stops fitting, our own runner replaces it behind the same interface.
 - **The local queue lives in the service.** While the service is down or restarting, other local model calls on the Mac wait and retry.
-- **The report page shows private data on localhost.** It needs a key that only your own terminal can read, and it listens only on localhost.
+- **The report page shows private data on localhost.** Only the sandbox's port rule keeps coding sessions out, and the page listens only on localhost. If the sandbox can't block one localhost port and allow another, the page needs another answer before it is built (U, checked on the Mac).
 - **Scope.** About 20.5 days before the parts that can slip, a little over four weeks of work days, and 27 with all of them. The slip order is set in section 20, with 1.5 days that can move after milestone 1.
 - **Telegram.** Bot chats are not end-to-end encrypted, so Telegram's servers see the messages. This is the accepted exception.
 - **Upstream changes.** pi and Claude Code both release often. Pinned versions, CI on every update and the canary check guard against surprises.

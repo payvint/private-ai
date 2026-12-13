@@ -1,7 +1,7 @@
 /**
- * The spike's logging proxy (ticket 02). It forwards each request to Anthropic's API unchanged, and writes the request and
+ * The logging proxy. It forwards each request to Anthropic's API unchanged, and writes the request and
  * its response to .spike/requests.jsonl, without the login headers (spike/redact.ts). Claude Code reaches it through
- * ANTHROPIC_BASE_URL. Ticket 06 makes it the gateway's proxy (ADR 10).
+ * ANTHROPIC_BASE_URL.
  */
 import { appendFileSync, chmodSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
