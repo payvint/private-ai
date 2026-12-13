@@ -1,0 +1,77 @@
+{
+	"_about": "The app's one config file. Folder names, ports, limits, model names and paths of system tools live here, not in code. It holds no personal data: your home folder comes from your Mac, and PRIVATE_AI_ROOT, PRIVATE_AI_OUTBOX and PRIVATE_AI_OLLAMA_URL can override paths in tests.",
+	"folders": {
+		"aiWork": "AI_Work",
+		"privateFolder": "PrivateAI",
+		"live": "private-ai-live",
+		"outbox": "outbox",
+		"releases": "releases",
+		"currentRelease": "current",
+		"data": "data",
+		"config": "config",
+		"logs": "logs",
+		"backups": "backups",
+		"inbox": "inbox"
+	},
+	"files": {
+		"database": "private-ai.db",
+		"tasks": "tasks.db",
+		"settings": "settings.json"
+	},
+	"network": {
+		"host": "127.0.0.1",
+		"ollamaPort": 11434,
+		"reportPort": 8787,
+		"queuePort": 8788,
+		"spikePort": 8789
+	},
+	"models": {
+		"local": {
+			"text": "hf.co/LiquidAI/LFM2.5-24B-A2B-GGUF:Q4_K_M",
+			"visionCandidate": "to choose (U)",
+			"contextWindow": 16000,
+			"reserveTokens": 4000,
+			"maxTokens": 2048,
+			"keepRecentTokens": 2000
+		},
+		"claude": {
+			"spike": "haiku",
+			"spikeBudgetUsd": 0.05
+		}
+	},
+	"database": {
+		"busyTimeoutMs": 5000
+	},
+	"logs": {
+		"keepDays": 30
+	},
+	"backups": {
+		"keepRuns": 7
+	},
+	"search": {
+		"defaultLimit": 10
+	},
+	"supervisor": {
+		"pollMs": 1000,
+		"restartMs": 1000
+	},
+	"launchd": {
+		"throttleSeconds": 5,
+		"spikeLabel": "ai.private-ai.spike"
+	},
+	"system": {
+		"python": "/usr/bin/python3",
+		"sandboxExec": "/usr/bin/sandbox-exec"
+	},
+	"spike": {
+		"dataFolder": "spike",
+		"repoFolder": ".spike",
+		"releaseServer": "server.py",
+		"askDeadlineSeconds": 14400,
+		"maxSleepSeconds": 86400,
+		"compactionTurns": 3,
+		"compactionRepeatsPerTurn": 250,
+		"proxyUpstreamHost": "api.anthropic.com",
+		"proxyUpstreamPort": 443
+	}
+}

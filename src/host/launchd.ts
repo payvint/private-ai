@@ -2,6 +2,7 @@
  * The service's launchd entry (architecture, section 3): a user agent that starts the host at login, restarts it when
  * it exits, and runs it under the sandbox profile. launchd has no PATH, so the program is given by absolute path.
  */
+import { CONFIG } from "../config.ts";
 
 export interface AgentSpec {
 	/** A reverse-DNS label, such as ai.private-ai.host. */
@@ -44,7 +45,7 @@ export function renderAgent(spec: AgentSpec): string {
 		`\t<key>WorkingDirectory</key>\n\t<string>${xml(spec.workingDirectory)}</string>`,
 		"\t<key>RunAtLoad</key>\n\t<true/>",
 		"\t<key>KeepAlive</key>\n\t<true/>",
-		"\t<key>ThrottleInterval</key>\n\t<integer>5</integer>",
+		`\t<key>ThrottleInterval</key>\n\t<integer>${CONFIG.launchd.throttleSeconds}</integer>`,
 		`\t<key>EnvironmentVariables</key>\n\t<dict>\n${dict(spec.environment)}\n\t</dict>`,
 		`\t<key>StandardOutPath</key>\n\t<string>${xml(log)}</string>`,
 		`\t<key>StandardErrorPath</key>\n\t<string>${xml(log)}</string>`,

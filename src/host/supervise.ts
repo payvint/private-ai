@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { CONFIG } from "../config.ts";
 
 /**
  * Keeps one child process running from the release that a link points at. When the link moves to another release, the
@@ -27,8 +28,8 @@ export interface Supervisor {
 }
 
 export function supervise(options: SuperviseOptions): Supervisor {
-	const pollMs = options.pollMs ?? 1000;
-	const restartMs = options.restartMs ?? 1000;
+	const pollMs = options.pollMs ?? CONFIG.supervisor.pollMs;
+	const restartMs = options.restartMs ?? CONFIG.supervisor.restartMs;
 	let target = options.readTarget(options.link);
 	let child: Child | undefined;
 	let stopped = false;

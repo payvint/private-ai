@@ -2,6 +2,7 @@ import { chmodSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { privateFolder } from "./files.ts";
+import { CONFIG } from "../config.ts";
 
 export interface BackupPlan {
 	database: string;
@@ -23,15 +24,15 @@ const RUN_FOLDER = /^\d{4}-\d{2}-\d{2}T/;
 
 /**
  * One run: the database, and the task file if it exists, copied with VACUUM INTO into a new folder named by the time.
- * VACUUM INTO works while the service writes. Then the oldest runs beyond `keep` (7 by default) are removed. A run that
+ * VACUUM INTO works while the service writes. Then the oldest runs beyond `keep` (set in config.json) are removed. A run that
  * fails part way is removed too, so it doesn't count as a run.
  */
 export function backup(plan: BackupPlan): BackupResult {
-	const keep = plan.keep ?? 7;
+	const keep = plan.keep ?? CONFIG.backups.keepRuns;
 	if (!Number.isInteger(keep) || keep < 1) throw new Error("Keep at least one backup run");
 	if (!existsSync(plan.database)) throw new Error(`There is no database to back up at ${plan.database}`);
-	const copies: Array<[source: string, name: string]> = [[plan.database, "private-ai.db"]];
-	if (existsSync(plan.tasks)) copies.push([plan.tasks, "tasks.db"]);
+	const copies: Array<[source: string, name: string]> = [[plan.database, CONFIG.files.database]];
+	if (existsSync(plan.tasks)) copies.push([plan.tasks, CONFIG.files.tasks]);
 	const folder = join(plan.backups, plan.now.toISOString().replace(/[:.]/g, "-"));
 	privateFolder(folder);
 	try {

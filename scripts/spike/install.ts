@@ -6,7 +6,7 @@
  *   load   --dir <folder>                         bootstrap the plist in your login session
  *   unload --dir <folder>                         bootout it, and remove both files
  *
- * The labels and paths come from src/config.ts, and PRIVATE_AI_ROOT and PRIVATE_AI_OUTBOX override them as usual.
+ * The labels and paths come from config.json, through src/config.ts, and PRIVATE_AI_ROOT and PRIVATE_AI_OUTBOX override the paths as usual.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
@@ -14,15 +14,21 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { paths } from "../../src/config.ts";
+import { CONFIG, paths } from "../../src/config.ts";
 import { renderAgent } from "../../src/host/launchd.ts";
 import { renderProfile } from "../../src/host/sandbox.ts";
 import { privateFolder } from "../../src/store/files.ts";
 import { writePrivate } from "./write-private.ts";
 
-const LABEL = "ai.private-ai.spike";
+const LABEL = CONFIG.launchd.spikeLabel;
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const host = join(repo, "scripts/spike/host.ts");
+
+function userId(): number {
+	const id = process.getuid?.();
+	if (id === undefined) throw new Error("launchd needs a macOS user id");
+	return id;
+}
 
 function files(dir: string): { profile: string; plist: string } {
 	return { profile: join(dir, "host.sb"), plist: join(dir, `${LABEL}.plist`) };
@@ -41,7 +47,7 @@ function render(dir: string, aiWork: string): void {
 		plist,
 		renderAgent({
 			label: LABEL,
-			program: ["/usr/bin/sandbox-exec", "-f", guarded[0] ?? profile, process.execPath, "--experimental-strip-types", "--no-warnings=ExperimentalWarning", host],
+			program: [CONFIG.system.sandboxExec, "-f", guarded[0] ?? profile, process.execPath, "--experimental-strip-types", "--no-warnings=ExperimentalWarning", host],
 			workingDirectory: repo,
 			logDirectory: realpathSync(config.logs),
 			environment: { PRIVATE_AI_ROOT: config.root, PRIVATE_AI_OUTBOX: config.outbox },
@@ -52,12 +58,12 @@ function render(dir: string, aiWork: string): void {
 
 function load(dir: string): void {
 	const { plist } = files(dir);
-	execFileSync("launchctl", ["bootstrap", `gui/${process.getuid?.() ?? 501}`, plist], { stdio: "inherit" });
+	execFileSync("launchctl", ["bootstrap", `gui/${userId()}`, plist], { stdio: "inherit" });
 	console.log(`load: bootstrapped ${LABEL}`);
 }
 
 function unload(dir: string): void {
-	execFileSync("launchctl", ["bootout", `gui/${process.getuid?.() ?? 501}/${LABEL}`], { stdio: "inherit" });
+	execFileSync("launchctl", ["bootout", `gui/${userId()}/${LABEL}`], { stdio: "inherit" });
 	for (const path of Object.values(files(dir))) if (existsSync(path)) rmSync(path);
 	console.log(`unload: booted out ${LABEL} and removed its files`);
 }
@@ -69,7 +75,7 @@ const { positionals, values } = parseArgs({
 const [command] = positionals;
 const dir = values.dir;
 if (dir === undefined) throw new Error("give --dir <folder>");
-const aiWork = values["ai-work"] ?? join(homedir(), "AI_Work");
+const aiWork = values["ai-work"] ?? join(homedir(), CONFIG.folders.aiWork);
 if (command === "render") render(dir, aiWork);
 else if (command === "load") load(dir);
 else if (command === "unload") unload(dir);

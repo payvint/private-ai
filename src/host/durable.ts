@@ -19,6 +19,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { obj, str } from "@earendil-works/pi-schema";
 import { dirname } from "node:path";
 import { privateFile, privateFolder } from "../store/files.ts";
+import { CONFIG } from "../config.ts";
 
 /** A number read from outside (a URL, a file) as a task's ID. The ID is only checked by pi-durable, which refuses unknown ones. */
 export function asTaskId(value: number): TaskId {
@@ -34,7 +35,7 @@ export interface Clock {
 }
 
 /** How long an asking task waits before it gives up, when it is not answered. */
-const ASK_DEADLINE_MS = 4 * 60 * 60 * 1000;
+const ASK_DEADLINE_MS = CONFIG.spike.askDeadlineSeconds * 1000;
 
 const Sleep = defineTask<{ until: number }, { phase: "wait" } | { phase: "woke" }, string>({
 	name: "spike.sleep",

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { number, type Row, text } from "./rows.ts";
 import { type IndexKind, INDEX_KINDS, type Label, LABELS, oneOf } from "./types.ts";
+import { CONFIG } from "../config.ts";
 
 /** Replaces what the index holds for one item, so only its current text is searched. */
 export function indexText(db: DatabaseSync, entry: { kind: IndexKind; ref: string; label: Label; body: string }): void {
@@ -27,7 +28,7 @@ export interface Hit {
  * break the syntax.
  */
 export function search(db: DatabaseSync, query: string, options: { labels: readonly Label[]; limit?: number }): Hit[] {
-	const limit = options.limit ?? 10;
+	const limit = options.limit ?? CONFIG.search.defaultLimit;
 	if (!Number.isInteger(limit) || limit < 1) throw new Error("The limit must be a whole number of 1 or more");
 	const match = toMatch(query);
 	if (match === undefined || options.labels.length === 0) return [];

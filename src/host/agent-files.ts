@@ -5,6 +5,7 @@
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { privateFolder } from "../store/files.ts";
+import { CONFIG } from "../config.ts";
 
 export const LOCAL_PROVIDER = "ollama";
 
@@ -31,7 +32,7 @@ export function localModelFiles(model: LocalModel): Record<string, string> {
 				baseUrl: model.baseUrl,
 				api: "openai-completions",
 				apiKey: "ollama",
-				models: [{ id: model.id, contextWindow: model.contextWindow, maxTokens: 2048 }],
+				models: [{ id: model.id, contextWindow: model.contextWindow, maxTokens: CONFIG.models.local.maxTokens }],
 			},
 		},
 	};
@@ -39,7 +40,7 @@ export function localModelFiles(model: LocalModel): Record<string, string> {
 	const settings = {
 		compaction: {
 			enabled: true,
-			keepRecentTokens: 2000,
+			keepRecentTokens: CONFIG.models.local.keepRecentTokens,
 			modelOverrides: { [`${LOCAL_PROVIDER}/${model.id}`]: { reserveTokens } },
 		},
 	};

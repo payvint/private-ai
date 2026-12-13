@@ -4,12 +4,16 @@
  *
  * Three environment variables override the defaults:
  *
- * - PRIVATE_AI_ROOT: your private folder, `~/PrivateAI` by default. It holds `data/` and `config/`.
- * - PRIVATE_AI_OUTBOX: the outbox, `~/AI_Work/private-ai-live/outbox` by default.
+ * - PRIVATE_AI_ROOT: your private folder, `~/PrivateAI` by default (the names are in config.json). It holds `data/` and `config/`.
+ * - PRIVATE_AI_OUTBOX: the outbox, `~/AI_Work/private-ai-live/outbox` by default (the names are in config.json).
  * - PRIVATE_AI_OLLAMA_URL: where local model calls go, the one local queue on localhost by default.
  */
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import configJson from "../config.json" with { type: "json" };
+
+/** The app's one config file (config.json), read at start. */
+export const CONFIG = configJson;
 
 export interface Paths {
 	/** Your private folder. No coding session can read it. */
@@ -23,7 +27,7 @@ export interface Paths {
 	inbox: string;
 	/** Secrets, the service's settings, and Claude Code's configuration for private-ai. */
 	config: string;
-	/** The one config file. */
+	/** The service's settings file, in your private config folder. */
 	settings: string;
 	/** Status and the coding tasks you approved. The only place in `~/AI_Work` the service writes. */
 	outbox: string;
@@ -31,7 +35,7 @@ export interface Paths {
 	ollamaUrl: string;
 }
 
-export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
+export const DEFAULT_OLLAMA_URL = `http://${CONFIG.network.host}:${CONFIG.network.ollamaPort}`;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -52,20 +56,20 @@ function httpUrl(env: Env, name: string, fallback: string): string {
 
 /** The paths, from the environment and your home folder. */
 export function paths(env: Env = process.env, home: string = homedir()): Paths {
-	const root = absolute(env, "PRIVATE_AI_ROOT", join(home, "PrivateAI"));
-	const data = join(root, "data");
-	const config = join(root, "config");
+	const root = absolute(env, "PRIVATE_AI_ROOT", join(home, CONFIG.folders.privateFolder));
+	const data = join(root, CONFIG.folders.data);
+	const config = join(root, CONFIG.folders.config);
 	return {
 		root,
 		data,
-		database: join(data, "private-ai.db"),
-		tasks: join(data, "tasks.db"),
-		backups: join(data, "backups"),
-		logs: join(data, "logs"),
-		inbox: join(data, "inbox"),
+		database: join(data, CONFIG.files.database),
+		tasks: join(data, CONFIG.files.tasks),
+		backups: join(data, CONFIG.folders.backups),
+		logs: join(data, CONFIG.folders.logs),
+		inbox: join(data, CONFIG.folders.inbox),
 		config,
-		settings: join(config, "settings.json"),
-		outbox: absolute(env, "PRIVATE_AI_OUTBOX", join(home, "AI_Work", "private-ai-live", "outbox")),
+		settings: join(config, CONFIG.files.settings),
+		outbox: absolute(env, "PRIVATE_AI_OUTBOX", join(home, CONFIG.folders.aiWork, CONFIG.folders.live, CONFIG.folders.outbox)),
 		ollamaUrl: httpUrl(env, "PRIVATE_AI_OLLAMA_URL", DEFAULT_OLLAMA_URL),
 	};
 }

@@ -1,5 +1,0 @@
-{
-	"_comment": "The local models of the spike (architecture section 16). Names live here, not in code.",
-	"text": "hf.co/LiquidAI/LFM2.5-24B-A2B-GGUF:Q4_K_M",
-	"visionCandidate": "to choose (U)"
-}

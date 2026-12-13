@@ -1,6 +1,7 @@
 import { closeSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { privateFolder } from "../store/files.ts";
+import { CONFIG } from "../config.ts";
 
 export type Level = "debug" | "info" | "warn" | "error";
 
@@ -26,12 +27,12 @@ const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.log$/;
 const DAY_MS = 86_400_000;
 
 /**
- * The app log: one file per day (UTC) in `dir`, each line a JSON event. Files older than `keepDays` (30) are removed when a
+ * The app log: one file per day (UTC) in `dir`, each line a JSON event. Files older than `keepDays` (set in config.json) are removed when a
  * new day's first event is written. Files are created with mode 0600 in a 0700 folder.
  */
 export function openAppLog(options: { dir: string; now?: () => Date; keepDays?: number }): AppLog {
 	const clock = options.now ?? (() => new Date());
-	const keepDays = options.keepDays ?? 30;
+	const keepDays = options.keepDays ?? CONFIG.logs.keepDays;
 	privateFolder(options.dir);
 	let prunedOn: string | undefined;
 	return {
