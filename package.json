@@ -18,6 +18,7 @@
 		"test": "vitest run",
 		"check": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/checks/cli.ts",
 		"mutants": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/mutants.ts",
+		"backup": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/backup.ts",
 		"spike": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/claude-query.ts",
 		"canary": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/canary.ts"
 	},
