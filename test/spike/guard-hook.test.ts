@@ -28,7 +28,7 @@ beforeEach(() => {
 	priv = join(base, "PrivateAI");
 	mkdirSync(project, { recursive: true });
 	mkdirSync(join(priv, "data"), { recursive: true });
-	writeFileSync(join(priv, "data", "canary.txt"), "synthetic\n");
+	writeFileSync(join(priv, "data", "private.txt"), "synthetic\n");
 });
 
 afterEach(() => {
@@ -53,7 +53,7 @@ describe("decide", () => {
 	});
 
 	it("refuses a read of your data", () => {
-		expect(decide(readCall(join(priv, "data", "canary.txt")), work).allowed).toBe(false);
+		expect(decide(readCall(join(priv, "data", "private.txt")), work).allowed).toBe(false);
 	});
 
 	it("refuses a sibling folder whose name only starts with AI_Work", () => {
@@ -61,17 +61,17 @@ describe("decide", () => {
 	});
 
 	it("refuses a path that goes up with ..", () => {
-		expect(decide(readCall(join(work, "..", "PrivateAI", "data", "canary.txt")), work).allowed).toBe(false);
+		expect(decide(readCall(join(work, "..", "PrivateAI", "data", "private.txt")), work).allowed).toBe(false);
 	});
 
 	it("refuses a symbolic link inside ~/AI_Work to a file in your data", () => {
-		symlinkSync(join(priv, "data", "canary.txt"), join(project, "link.txt"));
+		symlinkSync(join(priv, "data", "private.txt"), join(project, "link.txt"));
 		expect(decide(readCall(join(project, "link.txt")), work).allowed).toBe(false);
 	});
 
 	it("refuses a folder link inside ~/AI_Work to your data", () => {
 		symlinkSync(priv, join(work, "out"));
-		expect(decide(readCall(join(work, "out", "data", "canary.txt")), work).allowed).toBe(false);
+		expect(decide(readCall(join(work, "out", "data", "private.txt")), work).allowed).toBe(false);
 	});
 
 	it("fails closed on a dangling link that points into your data", () => {
@@ -129,7 +129,7 @@ describe("the hook run as a command", () => {
 	});
 
 	it("exits 2 and says why for a refused call", () => {
-		const result = run(JSON.stringify(readCall(join(priv, "data", "canary.txt"))), [work]);
+		const result = run(JSON.stringify(readCall(join(priv, "data", "private.txt"))), [work]);
 		expect(result.status).toBe(2);
 		expect(result.stderr).toContain("outside ~/AI_Work");
 	});
@@ -145,7 +145,7 @@ describe("the hook run as a command", () => {
 	it("still checks when it is started through a symbolic link, so it can't fail open", () => {
 		const link = join(base, "guard-link.ts");
 		symlinkSync(GUARD, link);
-		const refused = run(JSON.stringify(readCall(join(priv, "data", "canary.txt"))), [work], link);
+		const refused = run(JSON.stringify(readCall(join(priv, "data", "private.txt"))), [work], link);
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain("outside ~/AI_Work");
 	});

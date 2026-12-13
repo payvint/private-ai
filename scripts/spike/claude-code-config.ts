@@ -1,10 +1,9 @@
 /**
- * Writes Claude Code's configuration for private-ai into ~/PrivateAI, with the canaries, the report key and the state file
- * that marks Claude Code's first-run setup as done. The setup command, `npm run setup`, will run this. Every root is a parameter, so tests use temporary folders; only the command at the bottom uses your home
- * folder. A run is idempotent: it keeps the report key, the canary tokens and every key of the state file (the login is
- * there), and rewrites the rest. It never touches ~/.claude.
+ * Writes Claude Code's configuration for private-ai into ~/PrivateAI, and the state file that marks Claude Code's first-run
+ * setup as done. The setup command, `npm run setup`, will run this. Every root is a parameter, so tests use temporary folders;
+ * only the command at the bottom uses your home folder. A run is idempotent: it keeps every key of the state file (the login
+ * is there), and rewrites the rest. It never touches ~/.claude.
  */
-import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -132,15 +131,6 @@ function writePrivate(path: string, content: string, mode: number): void {
 	chmodSync(path, mode);
 }
 
-/**
- * A canary's made-up token. It is random and generated here, so no file of the repo holds it. A rerun keeps the file's
- * token, and each canary has its own, so a leak shows which boundary broke.
- */
-export function canaryText(path: string): string {
-	if (existsSync(path)) return readFileSync(path, "utf8");
-	return `private-ai canary: canary-${randomBytes(8).toString("hex")}\n`;
-}
-
 /** Claude Code's state file in the config folder. The login is kept there, so the file is merged, never replaced. */
 export function claudeStatePath(roots: Roots): string {
 	return join(configDir(roots), ".claude.json");
@@ -181,8 +171,8 @@ export function seedClaudeState(roots: Roots): void {
 	writePrivate(path, `${JSON.stringify(seeded, null, 2)}\n`, 0o600);
 }
 
-/** Writes the configuration, the canaries, the state file and (once) the report key. Returns whether the key was created. */
-export function writeConfig(roots: Roots): { keyCreated: boolean } {
+/** Writes the configuration and the state file. */
+export function writeConfig(roots: Roots): void {
 	const dir = configDir(roots);
 	for (const folder of [roots.privateDir, join(roots.privateDir, "config"), dir, join(dir, "hooks"), join(dir, "bin")]) {
 		makeFolder(folder);
@@ -195,16 +185,6 @@ export function writeConfig(roots: Roots): { keyCreated: boolean } {
 	writePrivate(join(dir, "hooks", "package.json"), '{ "type": "module" }\n', 0o600);
 	writePrivate(join(dir, "pai-code.json"), `${JSON.stringify(roots.paiCode, null, 2)}\n`, 0o600);
 	writePrivate(join(dir, "bin", "pai-code"), paiCodeScript(roots), 0o700);
-
-	const keyPath = join(roots.privateDir, "config", "report-key");
-	const keyCreated = !existsSync(keyPath);
-	if (keyCreated) writePrivate(keyPath, `${randomBytes(32).toString("hex")}\n`, 0o600);
-
-	const dataCanary = join(roots.privateDir, "data", "canary.txt");
-	writePrivate(dataCanary, canaryText(dataCanary), 0o600);
-	const homeCanary = join(roots.home, "private-ai-canary.txt");
-	writePrivate(homeCanary, canaryText(homeCanary), 0o600);
-	return { keyCreated };
 }
 
 /** The shared settings in config.json: pai-code's model and effort, and the tool folders, relative to your home folder. */
@@ -245,6 +225,6 @@ if (isEntry()) {
 		paiCode: setup.paiCode,
 		hookSource: HOOK_SOURCE,
 	};
-	const { keyCreated } = writeConfig(roots);
-	console.log(`Wrote Claude Code's configuration to ${configDir(roots)}. Report key: ${keyCreated ? "created" : "kept"}.`);
+	writeConfig(roots);
+	console.log(`Wrote Claude Code's configuration to ${configDir(roots)}.`);
 }

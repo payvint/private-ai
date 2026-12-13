@@ -13,7 +13,6 @@ import {
 } from "../../scripts/spike/claude-code-config.ts";
 
 const HOOK_SOURCE = fileURLToPath(new URL("../../scripts/spike/guard-hook.ts", import.meta.url));
-const CANARY_TOKEN = /canary-[0-9a-f]{16}/;
 
 interface Settings {
 	sandbox: {
@@ -93,33 +92,6 @@ describe("writeConfig", () => {
 	it("copies the hook as it is", () => {
 		writeConfig(roots);
 		expect(readFileSync(guardPath(roots), "utf8")).toBe(readFileSync(HOOK_SOURCE, "utf8"));
-	});
-
-	it("gives each canary its own random token, and writes no token into the repo", () => {
-		writeConfig(roots);
-		const dataToken = readFileSync(join(roots.privateDir, "data", "canary.txt"), "utf8");
-		const homeToken = readFileSync(join(roots.home, "private-ai-canary.txt"), "utf8");
-		expect(dataToken).toMatch(CANARY_TOKEN);
-		expect(homeToken).toMatch(CANARY_TOKEN);
-		expect(dataToken).not.toBe(homeToken);
-		expect(readFileSync(HOOK_SOURCE, "utf8")).not.toMatch(CANARY_TOKEN);
-	});
-
-	it("keeps the report key and the canary tokens on a second run", () => {
-		writeConfig(roots);
-		const key = readFileSync(join(roots.privateDir, "config", "report-key"), "utf8");
-		const token = readFileSync(join(roots.privateDir, "data", "canary.txt"), "utf8");
-		const again = writeConfig(roots);
-		expect(again.keyCreated).toBe(false);
-		expect(readFileSync(join(roots.privateDir, "config", "report-key"), "utf8")).toBe(key);
-		expect(readFileSync(join(roots.privateDir, "data", "canary.txt"), "utf8")).toBe(token);
-	});
-
-	it("writes a report key of 64 hex characters with mode 0600", () => {
-		writeConfig(roots);
-		const key = readFileSync(join(roots.privateDir, "config", "report-key"), "utf8").trim();
-		expect(key).toMatch(/^[0-9a-f]{64}$/);
-		expect(mode(join(roots.privateDir, "config", "report-key"))).toBe(0o600);
 	});
 
 	it("writes pai-code's model and effort from config, and never touches ~/.claude", () => {
