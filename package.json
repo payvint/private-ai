@@ -21,7 +21,7 @@
 		"backup": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/backup.ts",
 		"spike": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/claude-query.ts",
 		"canary": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/canary.ts",
-		"spike:config": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/claude-code-config.ts",
+		"setup": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/setup.ts",
 		"report:stub": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/report-stub.ts",
 		"deploy": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/deploy-stub.ts"
 	},
