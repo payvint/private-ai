@@ -253,4 +253,20 @@ describe("the service's run", () => {
 		expect(version.user_version).toBe(999);
 		expect(logText()).toContain('"code":"host.start"');
 	});
+
+	it("an intake that does not stop within the drain timeout is logged, and the host still stops", async () => {
+		const running = await startHost(
+			options({
+				drainTimeoutMs: 20,
+				intake: async () => ({
+					pause: () => {},
+					resume: () => {},
+					stop: () => new Promise<void>(() => {}),
+				}),
+			}),
+		);
+		running.stop();
+		await expect(running.stopped).resolves.toBe("requested");
+		expect(logText()).toContain('"code":"intake.timeout"');
+	});
 });

@@ -95,6 +95,19 @@ function sleep(ms: number): Promise<void> {
 }
 
 /** Waits until no lane has work, or the time runs out. Returns whether the lanes went idle in time. */
+/** True when the work ends within the time, false when the time runs out first. The timer is cleared either way. */
+async function within(work: Promise<unknown>, timeoutMs: number): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<boolean>((resolve) => {
+		timer = setTimeout(() => resolve(false), timeoutMs);
+	});
+	try {
+		return await Promise.race([work.then(() => true), timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 async function waitIdle(lanes: ReturnType<typeof productionLanes>, timeoutMs: number): Promise<boolean> {
 	const busy = (): boolean => LANES.some((lane) => lanes.status(lane).waiting + lanes.status(lane).running > 0);
 	const deadline = Date.now() + timeoutMs;
@@ -179,7 +192,9 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 			process.off("SIGINT", onSignal);
 			log.write({ level: "info", component: "host", code: reason });
 			try {
-				await intake.stop();
+				if (!(await within(intake.stop(), options.drainTimeoutMs))) {
+					log.write({ level: "warn", component: "host", code: "intake.timeout" });
+				}
 			} catch (error) {
 				log.write({ level: "error", component: "host", code: "intake.stop", error });
 			}

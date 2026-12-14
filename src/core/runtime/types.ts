@@ -46,7 +46,7 @@ export interface LiveTask {
 /** Where questions are recorded (the store's questions table, in production). */
 export interface QuestionLog {
 	/** Records a question, or returns the open one a crashed run already recorded for this task and step. */
-	asked(task: TaskRef, step: string, question: string, at: string): number;
+	asked(task: TaskRef, step: string, question: string, at: string, choices?: readonly string[]): number;
 	/** Records the answer. False when the question is not this task's or already has an answer. */
 	answered(task: TaskRef, question: number, text: string, at: string): boolean;
 }

@@ -9,6 +9,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG, paths } from "../config.ts";
 import { openRuntimeFile } from "../core/runtime/durable.ts";
+import { telegramIntake } from "../channels/telegram/intake.ts";
 import { openDatabase } from "../store/database.ts";
 import { questionLog } from "../store/questions.ts";
 import { type HostOptions, type RunningHost, startHost, type StopReason } from "./run.ts";
@@ -51,6 +52,7 @@ export function hostOptions(release: string, version: string, home: string = hom
 		drainTimeoutMs: CONFIG.service.drainTimeoutMs,
 		keepDays: CONFIG.logs.keepDays,
 		now: () => new Date(),
+		intake: (context) => telegramIntake(context, p),
 	};
 }
 
