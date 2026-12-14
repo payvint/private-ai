@@ -22,7 +22,7 @@
 	},
 	"network": {
 		"ollamaPort": 11434,
-		"reportPort": 8787,
+		"reportPort": 8786,
 		"queuePort": 8788,
 		"spikePort": 8789
 	},
