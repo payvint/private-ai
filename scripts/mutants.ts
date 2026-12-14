@@ -1,7 +1,10 @@
 /**
- * Mutation testing of named files (ADR 22): a quiet Stryker run and a short result to act on.
+ * Mutation testing of named files: a quiet Stryker run and a short result to act on.
  *
- * Usage: npm run mutants -- <file.ts> [more files] [--show N]
+ * Usage: npm run mutants -- [file.ts ...] [--show N]
+ *
+ * With no file, it mutates the critical core: the .ts files under src/ that checks.json's `include` and `mutate` both
+ * match (today src/config.ts). `npm run check -- --mutation all` mutates the same files, as far as the tests cover them.
  *
  * For each file it prints the mutation score, the threshold, a verdict, the test files that import it, and the first N
  * mutants still alive, by line (default 15). The full list goes to reports/checks/survivors.txt and Stryker's own output
@@ -11,14 +14,14 @@
  * is given, core or not. It shares Stryker's incremental file with the checks: mutants whose code and tests did not
  * change keep their result, except the static survivors of the named files, which are tested again.
  *
- * Exit codes: 0 every file reaches the threshold; 1 a file doesn't; 2 no usable result (bad arguments, a red test
- * suite, a broken-off run).
+ * Exit codes: 0 every file reaches the threshold; 1 a file doesn't; 2 no usable result (bad arguments, no file to mutate,
+ * a red test suite, a broken-off run).
  */
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CONFIG_FILE, parseChecksConfig } from "./checks/config.ts";
+import { type ChecksConfig, CONFIG_FILE, parseChecksConfig } from "./checks/config.ts";
 import { matchesInclude } from "./checks/diff.ts";
 import { type FileScore, type MutationReport, onlyFiles, reportScores, untestedSurvivors, withoutStaticSurvivors } from "./checks/mutation.ts";
 import { REPORT_DIR, strykerArgs, tail } from "./checks/run.ts";
@@ -30,7 +33,7 @@ export interface MutantsOptions {
 	show: number;
 }
 
-const USAGE = "usage: npm run mutants -- <file.ts> [more files] [--show N]";
+const USAGE = "usage: npm run mutants -- [file.ts ...] [--show N]";
 
 export function parseMutantsArgs(argv: readonly string[]): MutantsOptions {
 	const options: MutantsOptions = { files: [], show: 15 };
@@ -40,7 +43,6 @@ export function parseMutantsArgs(argv: readonly string[]): MutantsOptions {
 		else if (arg.startsWith("-")) throw new Error(`unknown option ${arg}; ${USAGE}`);
 		else options.files.push(arg);
 	}
-	if (options.files.length === 0) throw new Error(`name at least one file; ${USAGE}`);
 	return options;
 }
 
@@ -96,14 +98,35 @@ function readJson(path: string): unknown {
 	return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
 }
 
+const SKIPPED_FOLDERS = new Set(["node_modules", "reports", "coverage", "dist"]);
+
+/** Every .ts file under dir, as a path relative to root. Folders whose name starts with a dot, and build and report folders, are skipped. */
+export function sourceFiles(root: string, dir = root): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return entry.name.startsWith(".") || SKIPPED_FOLDERS.has(entry.name) ? [] : sourceFiles(root, path);
+		return entry.isFile() && entry.name.endsWith(".ts") ? [relative(root, path)] : [];
+	});
+}
+
+/** The critical core among the paths: those the checks include and mutation testing covers, sorted. */
+export function coreFiles(paths: readonly string[], config: Pick<ChecksConfig, "include" | "mutate">): string[] {
+	return paths.filter((path) => matchesInclude(path, config.include) && matchesInclude(path, config.mutate)).sort();
+}
+
 function main(argv: readonly string[]): number {
 	const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 	const options = parseMutantsArgs(argv);
 	const config = parseChecksConfig(readJson(join(root, CONFIG_FILE)));
-	const files = options.files.map((file) => relative(root, resolve(root, file)));
-	for (const file of files) {
+	const named = options.files.map((file) => relative(root, resolve(root, file)));
+	for (const file of named) {
 		if (!existsSync(join(root, file))) throw new Error(`${file} does not exist`);
 		if (!matchesInclude(file, config.include)) throw new Error(`${file} is not a file the checks cover (${config.include.join(", ")})`);
+	}
+	const files = named.length > 0 ? named : coreFiles(sourceFiles(root), config);
+	if (files.length === 0) {
+		console.log(`No file to mutate: no .ts file matches both ${config.include.join(", ")} and ${config.mutate.join(", ")} in checks.json. Name a file instead.`);
+		return 2;
 	}
 
 	const reportDir = join(root, REPORT_DIR);
@@ -114,7 +137,7 @@ function main(argv: readonly string[]): number {
 	const reportPath = join(reportDir, "mutation.json");
 	rmSync(reportPath, { force: true });
 	const logPath = join(reportDir, "stryker.log");
-	console.log(`Mutating ${files.join(", ")}. This can take minutes; Stryker's output goes to ${relative(root, logPath)}.`);
+	console.log(`Mutating ${files.join(", ")}${named.length === 0 ? " (the critical core)" : ""}. This can take minutes; Stryker's output goes to ${relative(root, logPath)}.`);
 	const log = openSync(logPath, "w");
 	const run = spawnSync("npx", strykerArgs(files), { cwd: root, stdio: ["ignore", log, log] });
 	closeSync(log);

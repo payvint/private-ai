@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-	"_comment": "Mutation testing of the critical core (ADR 22). The checks pass --mutate with the files to test; the list of core files is in scripts/checks/checks.json. Results: reports/checks/mutation.json.",
+	"_comment": "Mutation testing of the critical core. The checks pass --mutate with the files to test; the list of core files is in scripts/checks/checks.json. Results: reports/checks/mutation.json.",
 	"testRunner": "vitest",
 	"coverageAnalysis": "perTest",
 	"ignorePatterns": [".scratch", ".dev", ".spike", "reports", "coverage", "docs"],

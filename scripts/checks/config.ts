@@ -1,5 +1,5 @@
 /**
- * The checks' settings (ADR 22), from `scripts/checks/checks.json`: the commands, the files the checks cover, the
+ * The checks' settings, from `scripts/checks/checks.json`: the commands, the files the checks cover, the
  * thresholds, and the critical core that mutation testing covers. Paths join the core as their folders appear.
  */
 

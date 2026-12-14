@@ -38,6 +38,13 @@
 			"spikeBudgetUsd": 0.05
 		}
 	},
+	"claudeCode": {
+		"paiCode": {
+			"model": "haiku",
+			"effort": "low"
+		},
+		"toolFolders": []
+	},
 	"database": {
 		"busyTimeoutMs": 5000
 	},

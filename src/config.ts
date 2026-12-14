@@ -1,6 +1,6 @@
 /**
  * Where everything lives. Every path to your data, the config and the outbox comes from here, and nowhere else, so the
- * tests can point all of it at a temporary folder (vitest.config.ts). Architecture, section 2.
+ * tests can point all of it at a temporary folder (vitest.config.ts).
  *
  * Three environment variables override the defaults:
  *

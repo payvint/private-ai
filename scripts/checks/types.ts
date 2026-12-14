@@ -1,5 +1,5 @@
 /**
- * Shared shapes of the checks (ADR 22). A check is code: it reads files and reports a verdict. Nothing here calls a
+ * Shared shapes of the checks. A check is code: it reads files and reports a verdict. Nothing here calls a
  * model.
  */
 

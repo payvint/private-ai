@@ -1,5 +1,5 @@
 /**
- * Shared settings of the spike (ticket 02): where its raw output goes, and the text it sends. Nothing here is private:
+ * Shared settings of the spike: where its raw output goes, and the text it sends. Nothing here is private:
  * the canary is a made-up value, and the prompts say nothing about you.
  */
 import { chmodSync, mkdirSync, mkdtempSync } from "node:fs";
@@ -38,7 +38,7 @@ export function ensureSpikeDirs(): void {
 
 /**
  * A new, empty working folder for one query, in the system's temporary folder, outside your home folder. The working folder
- * reaches the request, so it must not hold your home folder's path (architecture section 8: "an empty folder").
+ * reaches the request, so it must not hold your home folder's path. It is an empty folder.
  */
 export function emptyCwd(): string {
 	return mkdtempSync(join(tmpdir(), "private-ai-spike-"));

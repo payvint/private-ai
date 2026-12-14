@@ -1,12 +1,12 @@
 /**
- * Spike checks 1 and 2 (ticket 02; ADR 27; architecture section 20): one query through Claude Code's SDK, with the options
- * of section 8, sent through the logging proxy. It makes one real request on your plan, so run it on the Mac, signed in
+ * Spike checks 1 and 2: one query through Claude Code's SDK, with the options the spike sets, sent through the logging proxy.
+ * It makes one real request on your plan, so run it on the Mac, signed in
  * with your plan:
  *
  *   npm run spike
  *
  * It prints the messages' fields that report the plan's state and the extra usage (check 1), and the checks of the request
- * log (check 2). Record both in docs/adr/0027-spike-results.md.
+ * log (check 2).
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -25,7 +25,7 @@ export interface SpikeRun {
 	plan: Finding[];
 	/** Check 2: what the request held. */
 	log: Finding[];
-	/** Each message's type and top-level fields, for the ADR. */
+	/** Each message's type and top-level fields. */
 	shapes: string[];
 }
 
@@ -114,7 +114,7 @@ function printFindings(findings: readonly Finding[]): void {
 
 async function main(): Promise<number> {
 	const run = await runSpike();
-	console.log("Messages (type: top-level fields), for ADR 27:");
+	console.log("Messages (type: top-level fields):");
 	for (const shape of run.shapes) console.log(`  ${shape}`);
 	const all = [...run.plan, ...run.log];
 	printFindings(all);

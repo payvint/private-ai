@@ -1,5 +1,5 @@
 /**
- * Statement coverage per file (ADR 22). A file passes when its coverage reaches the threshold.
+ * Statement coverage per file. A file passes when its coverage reaches the threshold.
  */
 import { type CheckVerdict, type FileCoverage, type Finding, reaches, round1 } from "./types.ts";
 

@@ -1,5 +1,5 @@
 /**
- * CRAP per function (ADR 22): complexity² × (1 − coverage)³ + complexity.
+ * CRAP per function: complexity² × (1 − coverage)³ + complexity.
  *
  * - Complexity is 1 plus one for each decision: if, ?:, case, each loop, catch, &&, ||, ?? and their assignments.
  *   A nested function is counted on its own, not in its parent.
