@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync,
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CONFIG } from "../../src/config.ts";
 
 /** YYYYMMDDHHMMSS in UTC, so release names sort by time. */
 function stamp(now: Date): string {
@@ -15,13 +16,13 @@ function stamp(now: Date): string {
 /** Writes one release folder under `liveRoot/releases` and points `liveRoot/current` at it. Returns the release folder. */
 export function deployStub(liveRoot: string, version: string, now: Date): string {
 	const name = `${version}-${stamp(now)}`;
-	const release = join(liveRoot, "releases", name);
+	const release = join(liveRoot, CONFIG.folders.releases, name);
 	mkdirSync(release, { recursive: true });
 	writeFileSync(join(release, "RELEASE.txt"), `stub release ${name}: builds nothing yet\n`);
 
 	const link = join(liveRoot, `.current-${process.pid}`);
 	rmSync(link, { force: true });
-	symlinkSync(join("releases", name), link);
+	symlinkSync(join(CONFIG.folders.releases, name), link);
 	renameSync(link, join(liveRoot, "current"));
 	return release;
 }
@@ -43,7 +44,7 @@ function isEntry(): boolean {
 
 if (isEntry()) {
 	const version = readVersion(fileURLToPath(new URL("../../package.json", import.meta.url)));
-	const liveRoot = join(homedir(), "AI_Work", "private-ai-live");
+	const liveRoot = join(homedir(), CONFIG.folders.aiWork, CONFIG.folders.live);
 	const release = deployStub(liveRoot, version, new Date());
 	console.log(`Stub deploy: wrote ${release} and pointed ${join(liveRoot, "current")} at it.`);
 }

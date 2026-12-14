@@ -41,7 +41,7 @@ function rule(tool: string, path: string): string {
 }
 
 export function configDir(roots: Roots): string {
-	return join(roots.privateDir, "config", "claude-code");
+	return join(roots.privateDir, CONFIG.folders.config, CONFIG.folders.claudeCode);
 }
 
 export function guardPath(roots: Roots): string {
@@ -160,7 +160,7 @@ function readStateObject(path: string): Record<string, unknown> {
 export function seedClaudeState(roots: Roots): void {
 	const path = claudeStatePath(roots);
 	const state: Record<string, unknown> = existsSync(path) ? readStateObject(path) : {};
-	const folder = join(roots.aiWork, "private-ai");
+	const folder = join(roots.aiWork, CONFIG.folders.codingProject);
 	const projects: Record<string, unknown> = isObject(state.projects) ? state.projects : {};
 	const existing = projects[folder];
 	const project = isObject(existing) ? existing : {};
@@ -175,10 +175,10 @@ export function seedClaudeState(roots: Roots): void {
 /** Writes the configuration and the state file. */
 export function writeConfig(roots: Roots): void {
 	const dir = configDir(roots);
-	for (const folder of [roots.privateDir, join(roots.privateDir, "config"), dir, join(dir, "hooks"), join(dir, "bin")]) {
+	for (const folder of [roots.privateDir, join(roots.privateDir, CONFIG.folders.config), dir, join(dir, "hooks"), join(dir, "bin")]) {
 		makeFolder(folder);
 	}
-	makeFolder(join(roots.privateDir, "data"));
+	makeFolder(join(roots.privateDir, CONFIG.folders.data));
 	seedClaudeState(roots);
 
 	writePrivate(join(dir, "settings.json"), `${JSON.stringify(buildSettings(roots), null, 2)}\n`, 0o600);

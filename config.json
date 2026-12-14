@@ -11,7 +11,9 @@
 		"config": "config",
 		"logs": "logs",
 		"backups": "backups",
-		"inbox": "inbox"
+		"inbox": "inbox",
+		"claudeCode": "claude-code",
+		"codingProject": "private-ai"
 	},
 	"files": {
 		"database": "private-ai.db",
