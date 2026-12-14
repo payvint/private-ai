@@ -3,7 +3,7 @@
  * folder in AI_Work the service may write. The file holds only the values of the items it was given, and only when every
  * item is labelled public, so what is written is a function of what was checked.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describeFailure, labelFailure } from "./labels.ts";
 
@@ -33,7 +33,7 @@ function refuse(options: PublicWriterOptions, reason: string): never {
 	throw new PublicRefused(reason);
 }
 
-/** Writes one file into the outbox as a JSON array of the items' values. Returns the path written. */
+/** Writes one file into the outbox as a JSON array of the items' values, mode 0644 whatever the umask. Returns the path. */
 export function writePublic(options: PublicWriterOptions, file: PublicFile): string {
 	if (!FILE_NAME.test(file.name)) refuse(options, "the outbox takes only plain .json file names");
 	if (file.items.length === 0) refuse(options, `refused to write ${file.name}: it has no items`);
@@ -41,6 +41,7 @@ export function writePublic(options: PublicWriterOptions, file: PublicFile): str
 	if (failure !== undefined) refuse(options, `refused to write ${file.name}: ${describeFailure(failure)}`);
 	mkdirSync(options.outbox, { recursive: true });
 	const path = join(options.outbox, file.name);
-	writeFileSync(path, `${JSON.stringify(file.items.map((item) => item.value), null, 2)}\n`, { mode: 0o644 });
+	writeFileSync(path, `${JSON.stringify(file.items.map((item) => item.value), null, 2)}\n`);
+	chmodSync(path, 0o644);
 	return path;
 }

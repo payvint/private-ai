@@ -79,16 +79,15 @@ function admitNow(options: GatewayOptions, step: StepRequest, entry: TableEntry)
 }
 
 /** The record of a refused step: its labels and the level it asked for, never its text. */
-function writeRefusal(options: GatewayOptions, step: StepRequest, entry: TableEntry, reason: string, startedAt: string): number {
-	const level = entry.side === "claude" ? levelOf(entry, step.asked) : undefined;
+function writeRefusal(options: GatewayOptions, step: StepRequest, level: Level, reason: string, startedAt: string): number {
 	return recordCall(options.db, {
 		task: step.task,
 		step: step.step,
 		side: "claude",
 		mode: "claude",
 		provider: CLAUDE_PROVIDER,
-		model: level?.model ?? "",
-		effort: level?.effort,
+		model: level.model,
+		effort: level.effort,
 		request: null,
 		cost: 0,
 		startedAt,
@@ -138,28 +137,25 @@ async function claudeAttempt(options: GatewayOptions, step: StepRequest, entry: 
 /** A Claude step that runs once its slot is free, after the budget is checked again. */
 async function claudeInSlot(options: GatewayOptions, step: StepRequest, entry: ClaudeEntry): Promise<Attempt> {
 	const verdict = admitNow(options, step, entry);
-	if (!verdict.ok) return { ...emptyAttempt(CLAUDE_PROVIDER, step, entry), refused: verdict.reason };
+	if (!verdict.ok) return { ...unrunAttempt(options, step, entry), refused: verdict.reason };
 	return claudeAttempt(options, step, entry);
 }
 
-function emptyAttempt(provider: string, step: StepRequest, entry: TableEntry): Attempt {
-	const level = entry.side === "claude" ? levelOf(entry, step.asked) : undefined;
-	return {
-		provider,
-		model: level?.model ?? "",
-		effort: level?.effort,
-		request: null,
-		response: null,
-		tokens: {},
-		cost: 0,
-		text: "",
-	};
+/** The Claude names of a call: its provider, and the model and effort it asked for. */
+function claudeNames(entry: ClaudeEntry, step: StepRequest): { provider: string; model: string; effort: string } {
+	const level = levelOf(entry, step.asked);
+	return { provider: CLAUDE_PROVIDER, model: level.model, effort: level.effort };
+}
+
+/** A call that did not run (refused, or threw): its record names the model it would have used, and has no output. */
+function unrunAttempt(options: GatewayOptions, step: StepRequest, entry: TableEntry): Attempt {
+	const names = entry.side === "mac" ? { provider: "ollama", model: options.localModel } : claudeNames(entry, step);
+	return { ...names, request: null, response: null, tokens: {}, cost: 0, text: "" };
 }
 
 /** A call that threw: its record says so, and it cost nothing that was reported. */
-function threwAttempt(entry: TableEntry, step: StepRequest): Attempt {
-	const provider = entry.side === "claude" ? CLAUDE_PROVIDER : "ollama";
-	return { ...emptyAttempt(provider, step, entry), failure: "the call threw" };
+function threwAttempt(options: GatewayOptions, step: StepRequest, entry: TableEntry): Attempt {
+	return { ...unrunAttempt(options, step, entry), failure: "the call threw" };
 }
 
 async function attemptOf(options: GatewayOptions, step: StepRequest, entry: TableEntry): Promise<Attempt> {
@@ -175,7 +171,7 @@ async function attemptOf(options: GatewayOptions, step: StepRequest, entry: Tabl
 		);
 	} catch (error) {
 		options.log.write({ level: "error", component: "gateway", task: step.task, step: step.step, code: "call.threw", error });
-		return threwAttempt(entry, step);
+		return threwAttempt(options, step, entry);
 	}
 }
 
@@ -212,20 +208,8 @@ function writeCall(options: GatewayOptions, step: StepRequest, entry: TableEntry
 	});
 }
 
-/** Runs one step through the gateway and returns what became of it. */
-export async function runStep(options: GatewayOptions, step: StepRequest): Promise<Outcome> {
-	const entry = options.table.entry(step.kind);
-	const startedAt = options.now().toISOString();
-	const verdict = admitNow(options, step, entry);
-	if (!verdict.ok) {
-		options.log.write({ level: "warn", component: "gateway", task: step.task, step: step.step, code: "gateway.refused" });
-		return { status: "refused", reason: verdict.reason, callId: writeRefusal(options, step, entry, verdict.reason, startedAt) };
-	}
-	const attempt = await attemptOf(options, step, entry);
-	if (attempt.refused !== undefined) {
-		options.log.write({ level: "warn", component: "gateway", task: step.task, step: step.step, code: "gateway.refused" });
-		return { status: "refused", reason: attempt.refused, callId: writeRefusal(options, step, entry, attempt.refused, startedAt) };
-	}
+/** The tail of a step: its output checked, its record written, and what became of it. */
+function finish(options: GatewayOptions, step: StepRequest, entry: TableEntry, attempt: Attempt, startedAt: string): Outcome {
 	const checked = judge(attempt, step, entry.side);
 	const decision = checked.ok ? "allowed" : `allowed; failed: ${checked.reason}`;
 	const callId = writeCall(options, step, entry, attempt, startedAt, decision);
@@ -234,4 +218,32 @@ export async function runStep(options: GatewayOptions, step: StepRequest): Promi
 		return { status: "failed", reason: checked.reason, callId };
 	}
 	return { status: "done", value: checked.value, callId };
+}
+
+/** A local step reads private items, so it is never refused: it waits in the local lane, and its output is checked. */
+async function runLocal(options: GatewayOptions, step: StepRequest, entry: TableEntry): Promise<Outcome> {
+	const startedAt = options.now().toISOString();
+	return finish(options, step, entry, await attemptOf(options, step, entry), startedAt);
+}
+
+/** A refusal: logged with its code, and recorded with the level the step asked for. */
+function refused(options: GatewayOptions, step: StepRequest, entry: ClaudeEntry, reason: string, startedAt: string): Outcome {
+	options.log.write({ level: "warn", component: "gateway", task: step.task, step: step.step, code: "gateway.refused" });
+	return { status: "refused", reason, callId: writeRefusal(options, step, levelOf(entry, step.asked), reason, startedAt) };
+}
+
+/** A Claude step is admitted (labels, cap, monthly cap) before it runs; the monthly cap is checked again in its slot. */
+async function runClaude(options: GatewayOptions, step: StepRequest, entry: ClaudeEntry): Promise<Outcome> {
+	const startedAt = options.now().toISOString();
+	const verdict = admitNow(options, step, entry);
+	if (!verdict.ok) return refused(options, step, entry, verdict.reason, startedAt);
+	const attempt = await attemptOf(options, step, entry);
+	if (attempt.refused !== undefined) return refused(options, step, entry, attempt.refused, startedAt);
+	return finish(options, step, entry, attempt, startedAt);
+}
+
+/** Runs one step through the gateway and returns what became of it. */
+export async function runStep(options: GatewayOptions, step: StepRequest): Promise<Outcome> {
+	const entry = options.table.entry(step.kind);
+	return entry.side === "mac" ? runLocal(options, step, entry) : runClaude(options, step, entry);
 }

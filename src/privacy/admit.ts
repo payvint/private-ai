@@ -39,15 +39,14 @@ function place(value: string, order: readonly string[]): number {
 
 /**
  * True when `asked` is no bigger than `cap`: a model no later in the scale, an effort no higher. A name outside the scale
- * is not within any cap (fail closed).
+ * is not within any cap (fail closed). A cap name outside the scale has place -1, and no level is at or below -1, so the
+ * comparison alone refuses it.
  */
 export function withinCap(asked: Level, cap: Level, scale: Scale): boolean {
 	const model = place(asked.model, scale.models);
 	const effort = place(asked.effort, scale.efforts);
-	const capModel = place(cap.model, scale.models);
-	const capEffort = place(cap.effort, scale.efforts);
-	if (model === -1 || effort === -1 || capModel === -1 || capEffort === -1) return false;
-	return model <= capModel && effort <= capEffort;
+	if (model === -1 || effort === -1) return false;
+	return model <= place(cap.model, scale.models) && effort <= place(cap.effort, scale.efforts);
 }
 
 function refuse(reason: string): Admission {

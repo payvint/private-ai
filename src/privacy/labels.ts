@@ -13,10 +13,10 @@ export interface LabelFailure {
 
 /** The first item that may not leave the Mac, or undefined when every item is public. */
 export function labelFailure(items: readonly Labelled[]): LabelFailure | undefined {
-	const index = items.findIndex((item) => item.label !== "public");
-	if (index === -1) return undefined;
-	const label = items[index]?.label;
-	return { index, label: typeof label === "string" ? label : "missing" };
+	for (const [index, item] of items.entries()) {
+		if (item.label !== "public") return { index, label: typeof item.label === "string" ? item.label : "missing" };
+	}
+	return undefined;
 }
 
 export function describeFailure(failure: LabelFailure): string {

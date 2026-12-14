@@ -64,7 +64,7 @@ describe("admit", () => {
 			spentThisMonth: 0,
 			monthlyCapUsd: 5,
 		});
-		expect(above.ok).toBe(false);
+		expect(above).toEqual({ ok: false, reason: "asks for a model or effort above the cap, which needs your OK" });
 		expect(within).toEqual({ ok: true });
 	});
 
@@ -96,5 +96,8 @@ describe("withinCap", () => {
 
 	it("refuses a name outside the scale (fails closed)", () => {
 		expect(withinCap({ model: "gpt-x", effort: "low" }, cap, scale)).toBe(false);
+		expect(withinCap({ model: "haiku", effort: "turbo" }, cap, scale)).toBe(false);
+		expect(withinCap({ model: "haiku", effort: "low" }, { model: "gpt-x", effort: "medium" }, scale)).toBe(false);
+		expect(withinCap({ model: "haiku", effort: "low" }, { model: "sonnet", effort: "turbo" }, scale)).toBe(false);
 	});
 });

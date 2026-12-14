@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PublicRefused, writePublic } from "../../src/privacy/public-writer.ts";
@@ -33,14 +33,31 @@ describe("the public writer", () => {
 		expect(existsSync(join(scratch.path, "task.json"))).toBe(false);
 	});
 
-	it("refuses an empty file, because its content would be a guess", () => {
-		expect(() => writePublic({ outbox: scratch.path }, { name: "a.json", items: [] })).toThrow(PublicRefused);
+	it("refuses a bad file without a listener, too", () => {
+		expect(() => writePublic({ outbox: scratch.path }, { name: "a.txt", items: [{ label: "public", value: 1 }] })).toThrow(PublicRefused);
 	});
 
-	it("refuses a name that is not a plain .json file in the outbox", () => {
-		for (const name of ["../escape.json", "sub/a.json", ".hidden.json", "a.txt"]) {
-			expect(() => writePublic({ outbox: scratch.path }, { name, items: [{ label: "public", value: 1 }] })).toThrow(PublicRefused);
+	it("refuses an empty file, because its content would be a guess, and says why", () => {
+		const reasons: string[] = [];
+		expect(() => writePublic({ outbox: scratch.path, onRefuse: (reason) => reasons.push(reason) }, { name: "a.json", items: [] })).toThrow(PublicRefused);
+		expect(reasons).toEqual(["refused to write a.json: it has no items"]);
+	});
+
+	it("refuses a name that is not a plain .json file in the outbox, and says why", () => {
+		const reasons: string[] = [];
+		const names = ["../escape.json", "sub/a.json", ".hidden.json", "a.txt", "a.json.txt", "a.jsonx"];
+		for (const name of names) {
+			expect(() => writePublic({ outbox: scratch.path, onRefuse: (reason) => reasons.push(reason) }, { name, items: [{ label: "public", value: 1 }] })).toThrow(PublicRefused);
 		}
+		expect(reasons).toEqual(names.map(() => "the outbox takes only plain .json file names"));
+	});
+
+	it("sets the file to mode 0644, even over a private file of that name", () => {
+		const path = join(scratch.path, "mode.json");
+		writeFileSync(path, "old", { mode: 0o600 });
+		expect(modeOf(path)).toBe(0o600);
+		writePublic({ outbox: scratch.path }, { name: "mode.json", items: [{ label: "public", value: 1 }] });
+		expect(modeOf(path)).toBe(0o644);
 	});
 
 	it("creates the outbox and writes a readable file in it", () => {

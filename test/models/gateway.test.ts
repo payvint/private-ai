@@ -13,6 +13,7 @@ import { count, scratchFolder } from "../helpers.ts";
 import { fakeProxy, fakeQuery, successResult } from "../fakes/claude-query.ts";
 import { chatReply, type FakeOllama, serveFakeOllama } from "../fakes/ollama-native.ts";
 import type { StepRequest } from "../../src/models/types.ts";
+import type { ProxyRecord } from "../../src/models/proxy.ts";
 
 const NOW = new Date("2026-12-14T10:00:00.000Z");
 const claudeScale = { order: ["haiku", "sonnet", "opus"], efforts: ["low", "medium", "high"] };
@@ -40,6 +41,10 @@ const rawTable = {
 const schema = { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] } as const;
 const publicItem = { label: "public", part: "content" as const, text: "Find a public fact." };
 const privateItem = { label: "private", part: "content" as const, text: "a private sentence" };
+const RAW_TRAFFIC: ProxyRecord[] = [
+	{ time: "t", kind: "request", method: "POST", url: "/v1/messages", headers: {}, body: "{}" },
+	{ time: "t", kind: "response", status: 200, headers: {}, body: "{}" },
+];
 
 interface Harness {
 	options: GatewayOptions;
@@ -66,7 +71,7 @@ describe("the model gateway", () => {
 		scratch.remove();
 	});
 
-	function build(overrides: Partial<GatewayOptions> & { query?: ReturnType<typeof fakeQuery> } = {}): Harness {
+	function build(overrides: Partial<GatewayOptions> & { query?: ReturnType<typeof fakeQuery>; records?: ProxyRecord[] } = {}): Harness {
 		const query = overrides.query ?? fakeQuery([successResult({ structured_output: { answer: "ok" } })]);
 		const scale = scaleFrom(claudeScale);
 		const options: GatewayOptions = {
@@ -78,7 +83,7 @@ describe("the model gateway", () => {
 			local: ollamaClient({ url: ollama.url, maxTokens: 64 }),
 			claude: {
 				query: query.query,
-				startProxy: fakeProxy([{ time: "t", kind: "request", url: "/v1/messages", headers: {}, body: "{}" }]).start,
+				startProxy: fakeProxy(overrides.records ?? RAW_TRAFFIC).start,
 				newFolder: () => {
 					const folder = join(scratch.path, `step-${Math.random().toString(36).slice(2)}`);
 					mkdirSync(folder);
@@ -128,6 +133,7 @@ describe("the model gateway", () => {
 		await bad.close();
 		expect(outcome).toMatchObject({ status: "failed", reason: "the output is not JSON" });
 		expect(rows()[0]?.gateway_decision).toBe("allowed; failed: the output is not JSON");
+		expect(events).toContainEqual(expect.objectContaining({ level: "error", component: "gateway", code: "call.failed" }));
 	});
 
 	it("fails a reply that ran out of output", async () => {
@@ -145,7 +151,8 @@ describe("the model gateway", () => {
 		await broken.close();
 		expect(outcome).toMatchObject({ status: "failed", reason: "the call threw" });
 		expect(rows()).toHaveLength(1);
-		expect(events.map((event) => event.code)).toContain("call.threw");
+		expect(rows()[0]).toMatchObject({ side: "mac", provider: "ollama", model: "local-model" });
+		expect(events).toContainEqual(expect.objectContaining({ level: "error", component: "gateway", code: "call.threw" }));
 	});
 
 	it("runs a Claude step on public items, checks its structured output and keeps the raw traffic", async () => {
@@ -156,7 +163,11 @@ describe("the model gateway", () => {
 		const [row] = rows();
 		expect(row).toMatchObject({ side: "claude", mode: "claude", provider: "claude-code-sdk", model: "haiku", effort: "low" });
 		expect(row?.cost).toBe(0.01);
-		expect(JSON.parse(String(row?.request)) as Record<string, unknown>).toHaveProperty("raw");
+		const sent = JSON.parse(String(row?.request)) as { raw: ProxyRecord[] };
+		expect(sent.raw.map((record) => record.kind)).toEqual(["request"]);
+		const got = JSON.parse(String(row?.response)) as { messages: unknown; raw: ProxyRecord[] };
+		expect(got.raw.map((record) => record.kind)).toEqual(["response"]);
+		expect(got).toHaveProperty("messages");
 	});
 
 	it("refuses a Claude step holding a private item: nothing is sent, and the log keeps the label, not the text", async () => {
@@ -165,22 +176,36 @@ describe("the model gateway", () => {
 		expect(outcome).toMatchObject({ status: "refused", reason: "item 1 is labelled private, not public" });
 		expect(query.calls).toHaveLength(0);
 		const [row] = rows();
-		expect(row).toMatchObject({ side: "claude", request: "null", gateway_decision: "refused: item 1 is labelled private, not public" });
+		expect(row).toMatchObject({ side: "claude", request: "null", model: "haiku", effort: "low", gateway_decision: "refused: item 1 is labelled private, not public" });
 		expect(JSON.stringify(rows())).not.toContain("a private sentence");
-		expect(events.map((event) => event.code)).toContain("gateway.refused");
+		expect(events).toContainEqual(expect.objectContaining({ level: "warn", component: "gateway", code: "gateway.refused" }));
 	});
 
 	it("refuses an ask above the cap without calling Claude", async () => {
 		const { options, query } = build();
 		const outcome = await runStep(options, step({ kind: "research", items: [publicItem], asked: { model: "opus", effort: "low" } }));
-		expect(outcome.status).toBe("refused");
+		expect(outcome).toMatchObject({ status: "refused", reason: "asks for a model or effort above the cap, which needs your OK" });
 		expect(query.calls).toHaveLength(0);
+		expect(rows()[0]).toMatchObject({ model: "opus", effort: "low" });
 	});
 
 	it("records the model the plan asked for, within the cap", async () => {
 		const { options } = build();
 		await runStep(options, step({ kind: "research", items: [publicItem], asked: { model: "sonnet", effort: "medium" } }));
 		expect(rows()[0]).toMatchObject({ model: "sonnet", effort: "medium" });
+	});
+
+	it("refuses a step before it takes a lane slot, so a refused step never waits in a lane", async () => {
+		const lanesSeen: Lane[] = [];
+		const { options } = build({
+			inLane: async <T>(lane: Lane, _klass: Klass, work: () => Promise<T>) => {
+				lanesSeen.push(lane);
+				return work();
+			},
+		});
+		const outcome = await runStep(options, step({ kind: "research", items: [publicItem, privateItem] }));
+		expect(outcome.status).toBe("refused");
+		expect(lanesSeen).toEqual([]);
 	});
 
 	it("refuses a step once the monthly cap is reached", async () => {
@@ -227,6 +252,7 @@ describe("the model gateway", () => {
 		const { options } = build({ query: fakeQuery([successResult()]) });
 		const outcome = await runStep(options, step({ kind: "research", items: [publicItem], schema }));
 		expect(outcome).toMatchObject({ status: "failed", reason: "the call returned no structured output" });
+		expect(events).toContainEqual(expect.objectContaining({ level: "error", component: "gateway", code: "call.failed" }));
 	});
 
 	it("fails a Claude step that ended in error, and keeps the cost it reported", async () => {
@@ -240,7 +266,26 @@ describe("the model gateway", () => {
 		const { options } = build({ query: fakeQuery([successResult()], { throwAfter: 0 }) });
 		const outcome = await runStep(options, step({ kind: "research", items: [publicItem] }));
 		expect(outcome).toMatchObject({ status: "failed", reason: "the call threw" });
-		expect(rows()[0]?.gateway_decision).toBe("allowed; failed: the call threw");
+		expect(rows()[0]).toMatchObject({ provider: "claude-code-sdk", model: "haiku", effort: "low", gateway_decision: "allowed; failed: the call threw" });
+		expect(events).toContainEqual(expect.objectContaining({ level: "error", component: "gateway", code: "call.failed" }));
+	});
+
+	it("records a Claude step whose lane threw, with the model and effort it asked for", async () => {
+		const { options } = build({
+			inLane: async <T>(_lane: Lane, _klass: Klass, _work: () => Promise<T>): Promise<T> => {
+				throw new Error("the lane broke");
+			},
+		});
+		const outcome = await runStep(options, step({ kind: "research", items: [publicItem] }));
+		expect(outcome).toMatchObject({ status: "failed", reason: "the call threw" });
+		expect(rows()[0]).toMatchObject({
+			side: "claude",
+			provider: "claude-code-sdk",
+			model: "haiku",
+			effort: "low",
+			gateway_decision: "allowed; failed: the call threw",
+		});
+		expect(events).toContainEqual(expect.objectContaining({ level: "error", component: "gateway", code: "call.threw" }));
 	});
 
 	it("passes each step's lane, class and nightly flag to the lane runner; by default work runs at once", async () => {

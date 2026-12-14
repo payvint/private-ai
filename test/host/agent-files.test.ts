@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CONFIG } from "../../src/config.ts";
 import { localModelFiles, writeLocalModelFiles } from "../../src/host/agent-files.ts";
 import { modeOf } from "../helpers.ts";
 
@@ -12,7 +13,7 @@ describe("localModelFiles", () => {
 		const models = JSON.parse(localModelFiles(model)["models.json"] ?? "{}");
 		expect(models.providers.ollama.baseUrl).toBe("http://127.0.0.1:11434/v1");
 		expect(models.providers.ollama.api).toBe("openai-completions");
-		expect(models.providers.ollama.models).toEqual([{ id: "model-a", contextWindow: 16_000, maxTokens: 2048 }]);
+		expect(models.providers.ollama.models).toEqual([{ id: "model-a", contextWindow: 16_000, maxTokens: CONFIG.models.local.maxTokens }]);
 	});
 
 	it("compacts at the chosen point, through a setting for this model", () => {
