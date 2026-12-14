@@ -1,0 +1,41 @@
+/**
+ * The types of the model gateway (architecture, section 7). A step is a kind from the model table, a lane class, and
+ * labelled items. Claude only ever sees items the gateway has checked, so callers never pass a raw prompt string.
+ */
+import type { JsonSchema } from "@earendil-works/pi-schema";
+import type { Klass } from "../core/classes.ts";
+import type { Level } from "../privacy/admit.ts";
+
+/** One piece of a request. `part` says whether it is the rules (the system prompt) or the content. */
+export interface Item {
+	label: string;
+	part: "rules" | "content";
+	text: string;
+}
+
+export interface Tokens {
+	input?: number;
+	output?: number;
+	cache?: number;
+}
+
+export interface StepRequest {
+	/** A row of the model table in config.json. */
+	kind: string;
+	/** The class of work, which decides when the step starts in its lane. */
+	klass: Klass;
+	/** True for the nightly run's steps: while exclusive mode is on, only these start. */
+	nightly?: boolean;
+	task?: string;
+	step?: string;
+	items: readonly Item[];
+	/** The model and effort the plan asks for, for a Claude step. Undefined means the table's own. */
+	asked?: Level;
+	/** The JSON schema of the step's output, where it has one. */
+	schema?: JsonSchema;
+}
+
+export type Outcome =
+	| { status: "done"; value: unknown; callId: number }
+	| { status: "refused"; reason: string; callId: number }
+	| { status: "failed"; reason: string; callId: number };

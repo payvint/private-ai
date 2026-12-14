@@ -3,10 +3,9 @@
  * records.
  */
 
-/** Headers that carry a login or a secret. The logging proxy removes them before anything is written. */
-const SECRET_HEADERS = new Set(["authorization", "proxy-authorization", "x-api-key", "cookie", "set-cookie"]);
-
-export type HeaderMap = Record<string, string | string[] | undefined>;
+// The header helpers live in src/privacy/headers.ts; the proxy removes the login headers before anything is written.
+export { type HeaderMap, redactHeaders } from "../../src/privacy/headers.ts";
+import { isSecretHeader } from "../../src/privacy/headers.ts";
 
 /** One line of the request log. */
 export interface LogRecord {
@@ -33,20 +32,11 @@ export interface Expectations {
 }
 
 /** The headers without the secret ones, with their names in lower case. */
-export function redactHeaders(headers: HeaderMap): Record<string, string | string[]> {
-	const kept: Record<string, string | string[]> = {};
-	for (const [name, value] of Object.entries(headers)) {
-		const key = name.toLowerCase();
-		if (value === undefined || SECRET_HEADERS.has(key)) continue;
-		kept[key] = value;
-	}
-	return kept;
-}
 
 /** The checks on the records of one run: the request holds our text, and nothing else of ours. */
 export function checkLog(records: readonly LogRecord[], expect: Expectations): Finding[] {
 	const bodies = records.filter((record) => record.kind === "request").map((record) => record.body);
-	const secretNames = [...new Set(records.flatMap((record) => Object.keys(record.headers)).filter((name) => SECRET_HEADERS.has(name)))];
+	const secretNames = [...new Set(records.flatMap((record) => Object.keys(record.headers)).filter((name) => isSecretHeader(name)))];
 	const findings: Finding[] = [
 		{
 			check: "request-logged",

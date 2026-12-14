@@ -5,6 +5,7 @@
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { privateFolder } from "../store/files.ts";
+import { assertOnThisMac } from "../privacy/local-url.ts";
 import { CONFIG } from "../config.ts";
 
 export const LOCAL_PROVIDER = "ollama";
@@ -18,11 +19,9 @@ export interface LocalModel {
 	compactAt: number;
 }
 
-const ON_THIS_MAC = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/;
-
 /** The three files pi reads from its agent folder, by name. Pure, so the settings can be checked without a file. */
 export function localModelFiles(model: LocalModel): Record<string, string> {
-	if (!ON_THIS_MAC.test(model.baseUrl)) throw new Error("the local model must answer from this Mac");
+	assertOnThisMac(model.baseUrl);
 	if (!(model.compactAt > 0 && model.compactAt < model.contextWindow)) {
 		throw new Error("compaction must start inside the context window");
 	}

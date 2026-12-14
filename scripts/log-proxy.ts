@@ -1,91 +1,26 @@
 /**
- * The logging proxy. It forwards each request to Anthropic's API unchanged, and writes the request and
- * its response to .spike/requests.jsonl, without the login headers (spike/redact.ts). Claude Code reaches it through
- * ANTHROPIC_BASE_URL.
+ * The spike's logging proxy: the service's proxy (src/models/proxy.ts) writing each record to .spike/requests.jsonl, with
+ * the upstream from config.json. Claude Code reaches it through ANTHROPIC_BASE_URL.
  */
 import { appendFileSync, chmodSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { request as httpsRequest } from "node:https";
-import { type HeaderMap, type LogRecord, redactHeaders } from "./spike/redact.ts";
+import { CONFIG } from "../src/config.ts";
+import { type ProxyRecord, type RunningProxy, startRecordingProxy } from "../src/models/proxy.ts";
 import { ensureSpikeDirs, REQUEST_LOG } from "./spike/shared.ts";
-import { CONFIG, LOOPBACK } from "../src/config.ts";
 
-const UPSTREAM = CONFIG.spike.proxyUpstreamHost;
-/** Headers that belong to one connection, not to the request: never forwarded. */
-const HOP_BY_HOP = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "upgrade"]);
+export type { RunningProxy };
 
-export interface RunningProxy {
-	url: string;
-	close(): Promise<void>;
-}
-
-function write(record: LogRecord): void {
+function write(record: ProxyRecord): void {
 	appendFileSync(REQUEST_LOG, `${JSON.stringify(record)}\n`, { mode: 0o600 });
 	chmodSync(REQUEST_LOG, 0o600);
 }
 
-function withoutHopByHop(headers: HeaderMap): Record<string, string | string[]> {
-	const kept: Record<string, string | string[]> = {};
-	for (const [name, value] of Object.entries(headers)) {
-		if (value !== undefined && !HOP_BY_HOP.has(name.toLowerCase())) kept[name] = value;
-	}
-	return kept;
-}
-
-function readAll(req: IncomingMessage): Promise<Buffer> {
-	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
-		req.on("data", (chunk: Buffer) => chunks.push(chunk));
-		req.on("end", () => resolve(Buffer.concat(chunks)));
-		req.on("error", reject);
-	});
-}
-
-async function forward(req: IncomingMessage, res: ServerResponse): Promise<void> {
-	const body = await readAll(req);
-	const time = new Date().toISOString();
-	write({ time, kind: "request", method: req.method, url: req.url, headers: redactHeaders(req.headers), body: body.toString("utf8") });
-	const headers = { ...withoutHopByHop(req.headers), host: UPSTREAM, "content-length": String(body.length), "accept-encoding": "identity" };
-	const upstream = httpsRequest({ hostname: UPSTREAM, port: CONFIG.spike.proxyUpstreamPort, method: req.method, path: req.url, headers }, (response) => {
-		const chunks: Buffer[] = [];
-		res.writeHead(response.statusCode ?? 502, withoutHopByHop(response.headers));
-		response.on("data", (chunk: Buffer) => {
-			chunks.push(chunk);
-			res.write(chunk);
-		});
-		response.on("end", () => {
-			res.end();
-			write({ time, kind: "response", status: response.statusCode, headers: redactHeaders(response.headers), body: Buffer.concat(chunks).toString("utf8") });
-		});
-	});
-	upstream.on("error", () => {
-		if (!res.headersSent) res.writeHead(502);
-		res.end();
-	});
-	upstream.end(body);
-}
-
-/** Starts the proxy on a free port of this machine only, and returns its address and a way to stop it. */
+/** Starts the spike's proxy on a free port of this Mac, writing to the spike's request log. */
 export function startProxy(): Promise<RunningProxy> {
 	ensureSpikeDirs();
-	const server: Server = createServer((req, res) => {
-		forward(req, res).catch(() => {
-			if (!res.headersSent) res.writeHead(500);
-			res.end();
-		});
-	});
-	return new Promise((resolve) => {
-		server.listen(0, LOOPBACK, () => {
-			const address = server.address();
-			const port = typeof address === "object" && address !== null ? address.port : 0;
-			resolve({
-				url: `http://${LOOPBACK}:${port}`,
-				close: () =>
-					new Promise((done) => {
-						server.close(() => done());
-						server.closeAllConnections();
-					}),
-			});
-		});
+	return startRecordingProxy({
+		upstreamHost: CONFIG.models.claude.upstreamHost,
+		upstreamPort: CONFIG.models.claude.upstreamPort,
+		secure: true,
+		record: write,
 	});
 }
