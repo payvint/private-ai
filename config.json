@@ -37,7 +37,61 @@
 		},
 		"claude": {
 			"spike": "haiku",
-			"spikeBudgetUsd": 0.05
+			"spikeBudgetUsd": 0.05,
+			"order": [
+				"haiku",
+				"sonnet",
+				"opus"
+			],
+			"efforts": [
+				"low",
+				"medium",
+				"high"
+			],
+			"monthlyCapUsd": 5,
+			"upstreamHost": "api.anthropic.com",
+			"upstreamPort": 443
+		},
+		"table": {
+			"local": {
+				"side": "mac"
+			},
+			"research": {
+				"side": "claude",
+				"model": "haiku",
+				"effort": "low",
+				"cap": {
+					"model": "sonnet",
+					"effort": "medium"
+				},
+				"tools": "web",
+				"maxTurns": 3,
+				"maxBudgetUsd": 0.25
+			},
+			"plan": {
+				"side": "claude",
+				"model": "sonnet",
+				"effort": "medium",
+				"cap": {
+					"model": "opus",
+					"effort": "high"
+				},
+				"tools": "none",
+				"maxTurns": 3,
+				"maxBudgetUsd": 0.5
+			},
+			"trainingPlan": {
+				"side": "claude",
+				"model": "sonnet",
+				"effort": "medium",
+				"cap": {
+					"model": "opus",
+					"effort": "high"
+				},
+				"tools": "none",
+				"maxTurns": 3,
+				"maxBudgetUsd": 0.5
+			}
 		}
 	},
 	"claudeCode": {
@@ -77,8 +131,6 @@
 		"askDeadlineSeconds": 14400,
 		"maxSleepSeconds": 86400,
 		"compactionTurns": 3,
-		"compactionRepeatsPerTurn": 250,
-		"proxyUpstreamHost": "api.anthropic.com",
-		"proxyUpstreamPort": 443
+		"compactionRepeatsPerTurn": 250
 	}
 }

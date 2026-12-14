@@ -1,0 +1,51 @@
+/**
+ * The production wiring of the model gateway, built from config.json and the environment. Only this file reads the login
+ * user from the environment. Tests build their own options with fakes.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { CONFIG, paths } from "../config.ts";
+import type { AppLog } from "../log/app-log.ts";
+import { sdkQuery } from "./claude-sdk.ts";
+import type { ClaudeDeps } from "./claude.ts";
+import type { GatewayOptions } from "./gateway.ts";
+import { type LocalClient, ollamaClient } from "./ollama.ts";
+import { startRecordingProxy } from "./proxy.ts";
+import { scaleFrom, tableFrom } from "./table.ts";
+
+function claudeDeps(): ClaudeDeps {
+	const user = process.env.USER;
+	if (user === undefined) throw new Error("USER is not set, so Claude Code cannot find your plan's sign-in");
+	return {
+		query: sdkQuery,
+		startProxy: (record) =>
+			startRecordingProxy({
+				upstreamHost: CONFIG.models.claude.upstreamHost,
+				upstreamPort: CONFIG.models.claude.upstreamPort,
+				secure: true,
+				record,
+			}),
+		newFolder: () => mkdtempSync(join(tmpdir(), "private-ai-step-")),
+		releaseFolder: (path) => rmSync(path, { recursive: true, force: true }),
+		user,
+	};
+}
+
+/** The gateway's options from config.json, over the given database and app log. */
+export function productionGateway(db: DatabaseSync, log: AppLog): GatewayOptions {
+	const scale = scaleFrom(CONFIG.models.claude);
+	const local: LocalClient = ollamaClient({ url: paths().ollamaUrl, maxTokens: CONFIG.models.local.maxTokens });
+	return {
+		db,
+		table: tableFrom(CONFIG.models.table, scale),
+		scale,
+		monthlyCapUsd: CONFIG.models.claude.monthlyCapUsd,
+		localModel: CONFIG.models.local.text,
+		local,
+		claude: claudeDeps(),
+		log,
+		now: () => new Date(),
+	};
+}
