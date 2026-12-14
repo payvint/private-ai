@@ -24,7 +24,8 @@
 		"ollamaPort": 11434,
 		"reportPort": 8786,
 		"queuePort": 8788,
-		"spikePort": 8789
+		"spikePort": 8789,
+		"localQueuePort": 11435
 	},
 	"models": {
 		"local": {
@@ -132,5 +133,10 @@
 		"maxSleepSeconds": 86400,
 		"compactionTurns": 3,
 		"compactionRepeatsPerTurn": 250
+	},
+	"queue": {
+		"claudeConcurrency": 1,
+		"retryWindowSeconds": 30,
+		"retryIntervalMs": 500
 	}
 }
