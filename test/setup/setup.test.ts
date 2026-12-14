@@ -42,6 +42,7 @@ beforeEach(() => {
 		toolFolders: [join(home.path, ".npm")],
 		paiCode: { model: "test-model", effort: "test-effort" },
 		hookSource: HOOK_SOURCE,
+		user: "test-user",
 	};
 });
 

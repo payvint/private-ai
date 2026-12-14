@@ -23,7 +23,12 @@
 		"canary": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/canary.ts",
 		"setup": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/setup.ts",
 		"report:stub": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/report-stub.ts",
-		"deploy": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/deploy-stub.ts"
+		"deploy": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/deploy.ts",
+		"rollback": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/rollback.ts",
+		"pause": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/control.ts pause",
+		"resume": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/control.ts resume",
+		"status": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/status.ts",
+		"dev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/dev.ts"
 	},
 	"dependencies": {
 		"@anthropic-ai/claude-agent-sdk": "0.3.346",

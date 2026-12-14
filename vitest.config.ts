@@ -13,6 +13,9 @@ export default defineConfig({
 			PRIVATE_AI_OUTBOX: join(scratch, "outbox"),
 			// A closed port: no test can reach a real model.
 			PRIVATE_AI_OLLAMA_URL: "http://127.0.0.1:9",
+			// Importing an entry point runs nothing: tests call its functions themselves.
+			PRIVATE_AI_HOST_IMPORT: "1",
+			PRIVATE_AI_HOOK_IMPORT: "1",
 		},
 	},
 });

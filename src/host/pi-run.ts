@@ -6,6 +6,7 @@ import {
 	type AgentSession,
 	createAgentSession,
 	DefaultResourceLoader,
+	type ExtensionAPI,
 	ModelRuntime,
 	SessionManager,
 } from "@earendil-works/pi-coding-agent";
@@ -21,19 +22,19 @@ export interface PromptRun {
 	marker?: string;
 }
 
-/** Opens a pi session over the local model, with the test extension loaded. The caller disposes it. */
-export async function openLocalSession(run: Omit<PromptRun, "prompt">): Promise<AgentSession> {
+/** Opens a pi session over the local model, with the given extension loaded. Only the local provider is allowed. The caller disposes it. */
+export async function openSession(agentDir: string, modelId: string, extension: (pi: ExtensionAPI) => void): Promise<AgentSession> {
 	const runtime = await ModelRuntime.create({
-		modelsPath: join(run.agentDir, "models.json"),
-		authPath: join(run.agentDir, "auth.json"),
+		modelsPath: join(agentDir, "models.json"),
+		authPath: join(agentDir, "auth.json"),
 		allowModelNetwork: false,
 	});
-	const model = runtime.getModel(LOCAL_PROVIDER, run.modelId);
-	if (model === undefined) throw new Error(`the local model ${run.modelId} is not configured`);
+	const model = runtime.getModel(LOCAL_PROVIDER, modelId);
+	if (model === undefined) throw new Error(`the local model ${modelId} is not configured`);
 	const resourceLoader = new DefaultResourceLoader({
-		cwd: run.agentDir,
-		agentDir: run.agentDir,
-		extensionFactories: [recordingExtension(run.record, run.marker)],
+		cwd: agentDir,
+		agentDir,
+		extensionFactories: [extension],
 	});
 	await resourceLoader.reload();
 	const { session } = await createAgentSession({
@@ -41,10 +42,15 @@ export async function openLocalSession(run: Omit<PromptRun, "prompt">): Promise<
 		sessionManager: SessionManager.inMemory(),
 		modelRuntime: runtime,
 		model,
-		cwd: run.agentDir,
-		agentDir: run.agentDir,
+		cwd: agentDir,
+		agentDir,
 	});
 	return session;
+}
+
+/** Opens a pi session over the local model, with the test extension loaded. The caller disposes it. */
+export function openLocalSession(run: Omit<PromptRun, "prompt">): Promise<AgentSession> {
+	return openSession(run.agentDir, run.modelId, recordingExtension(run.record, run.marker));
 }
 
 /** One prompt in a new session, and its answer. */

@@ -25,5 +25,6 @@ const roots: SetupRoots = {
 	toolFolders: setup.toolFolders.map((folder) => join(home, folder)),
 	paiCode: setup.paiCode,
 	hookSource: HOOK_SOURCE,
+	user: process.env.USER ?? "",
 };
 for (const line of runSetup(roots, { applyClaudeDeny: values["apply-claude-deny"] === true })) console.log(line);

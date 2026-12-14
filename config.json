@@ -13,12 +13,15 @@
 		"backups": "backups",
 		"inbox": "inbox",
 		"claudeCode": "claude-code",
-		"codingProject": "private-ai"
+		"codingProject": "private-ai",
+		"agent": "agent"
 	},
 	"files": {
 		"database": "private-ai.db",
 		"tasks": "tasks.db",
-		"settings": "settings.json"
+		"settings": "settings.json",
+		"paused": "paused",
+		"adopted": "adopted.json"
 	},
 	"network": {
 		"ollamaPort": 11434,
@@ -120,7 +123,8 @@
 	},
 	"launchd": {
 		"throttleSeconds": 5,
-		"spikeLabel": "ai.private-ai.spike"
+		"spikeLabel": "ai.private-ai.spike",
+		"serviceLabel": "ai.private-ai.host"
 	},
 	"system": {
 		"python": "/usr/bin/python3",
@@ -138,5 +142,24 @@
 		"claudeConcurrency": 1,
 		"retryWindowSeconds": 30,
 		"retryIntervalMs": 500
+	},
+	"service": {
+		"pollMs": 2000,
+		"statusMs": 10000,
+		"drainTimeoutMs": 30000,
+		"releasesKept": 5,
+		"errorsKept": 20,
+		"statusStaleSeconds": 120,
+		"statusFile": "status.json",
+		"deploysFile": "deploys.jsonl",
+		"checkCommand": ["npm", "run", "-s", "check"]
+	},
+	"dev": {
+		"folder": ".dev",
+		"privateFolder": "private",
+		"outboxFolder": "outbox",
+		"localClass": "coding",
+		"localModels": "queue",
+		"fakeReply": "ok"
 	}
 }
