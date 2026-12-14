@@ -31,9 +31,9 @@
 		"local": {
 			"text": "hf.co/LiquidAI/LFM2.5-24B-A2B-GGUF:Q4_K_M",
 			"visionCandidate": "to choose (U)",
-			"contextWindow": 16000,
+			"contextWindow": 65536,
 			"reserveTokens": 4000,
-			"maxTokens": 2048,
+			"maxTokens": 16384,
 			"keepRecentTokens": 2000
 		},
 		"claude": {
