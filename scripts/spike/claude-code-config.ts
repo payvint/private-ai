@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CONFIG } from "../../src/config.ts";
 
 export interface Roots {
 	/** Your home folder. */
@@ -40,7 +41,7 @@ function rule(tool: string, path: string): string {
 }
 
 export function configDir(roots: Roots): string {
-	return join(roots.privateDir, "config", "claude-code");
+	return join(roots.privateDir, CONFIG.folders.config, CONFIG.folders.claudeCode);
 }
 
 export function guardPath(roots: Roots): string {
@@ -159,7 +160,7 @@ function readStateObject(path: string): Record<string, unknown> {
 export function seedClaudeState(roots: Roots): void {
 	const path = claudeStatePath(roots);
 	const state: Record<string, unknown> = existsSync(path) ? readStateObject(path) : {};
-	const folder = join(roots.aiWork, "private-ai");
+	const folder = join(roots.aiWork, CONFIG.folders.codingProject);
 	const projects: Record<string, unknown> = isObject(state.projects) ? state.projects : {};
 	const existing = projects[folder];
 	const project = isObject(existing) ? existing : {};
@@ -174,10 +175,10 @@ export function seedClaudeState(roots: Roots): void {
 /** Writes the configuration and the state file. */
 export function writeConfig(roots: Roots): void {
 	const dir = configDir(roots);
-	for (const folder of [roots.privateDir, join(roots.privateDir, "config"), dir, join(dir, "hooks"), join(dir, "bin")]) {
+	for (const folder of [roots.privateDir, join(roots.privateDir, CONFIG.folders.config), dir, join(dir, "hooks"), join(dir, "bin")]) {
 		makeFolder(folder);
 	}
-	makeFolder(join(roots.privateDir, "data"));
+	makeFolder(join(roots.privateDir, CONFIG.folders.data));
 	seedClaudeState(roots);
 
 	writePrivate(join(dir, "settings.json"), `${JSON.stringify(buildSettings(roots), null, 2)}\n`, 0o600);
@@ -187,21 +188,20 @@ export function writeConfig(roots: Roots): void {
 	writePrivate(join(dir, "bin", "pai-code"), paiCodeScript(roots), 0o700);
 }
 
-/** The shared settings in config.json: pai-code's model and effort, and the tool folders, relative to your home folder. */
-export function readSetupConfig(path: string): { paiCode: { model: string; effort: string }; toolFolders: string[] } {
-	const config = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-	const paiCode = config.paiCode as Record<string, unknown> | undefined;
-	const folders = config.toolFolders;
+/** The Claude Code settings in config.json: pai-code's model and effort, and the tool folders, relative to your home folder. */
+export function readSetupConfig(config: unknown): { paiCode: { model: string; effort: string }; toolFolders: string[] } {
+	const section = (config as { claudeCode?: { paiCode?: unknown; toolFolders?: unknown } }).claudeCode;
+	const paiCode = section?.paiCode as Record<string, unknown> | undefined;
+	const folders = section?.toolFolders;
 	if (typeof paiCode?.model !== "string" || typeof paiCode.effort !== "string") {
-		throw new Error(`${path} must name paiCode.model and paiCode.effort`);
+		throw new Error("config.json must name claudeCode.paiCode.model and claudeCode.paiCode.effort");
 	}
 	if (!Array.isArray(folders) || !folders.every((folder) => typeof folder === "string" && !folder.includes(".."))) {
-		throw new Error(`${path} must list toolFolders as plain names`);
+		throw new Error("config.json must list claudeCode.toolFolders as plain names");
 	}
 	return { paiCode: { model: paiCode.model, effort: paiCode.effort }, toolFolders: folders as string[] };
 }
 
-const CONFIG_FILE = fileURLToPath(new URL("./config.json", import.meta.url));
 const HOOK_SOURCE = fileURLToPath(new URL("./guard-hook.ts", import.meta.url));
 
 /** True when this file is the program Node was started with. Real paths are compared, since Node loads symlinks as their targets. */
@@ -215,11 +215,11 @@ function isEntry(): boolean {
 
 if (isEntry()) {
 	const home = homedir();
-	const setup = readSetupConfig(CONFIG_FILE);
+	const setup = readSetupConfig(CONFIG);
 	const roots: Roots = {
 		home,
-		aiWork: join(home, "AI_Work"),
-		privateDir: join(home, "PrivateAI"),
+		aiWork: join(home, CONFIG.folders.aiWork),
+		privateDir: join(home, CONFIG.folders.privateFolder),
 		node: process.execPath,
 		toolFolders: setup.toolFolders.map((folder) => join(home, folder)),
 		paiCode: setup.paiCode,

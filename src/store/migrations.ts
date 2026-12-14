@@ -1,0 +1,140 @@
+import type { DatabaseSync } from "node:sqlite";
+import { number } from "./rows.ts";
+import { transaction } from "./transaction.ts";
+
+/**
+ * The schema, one entry per version: entry N upgrades the database from version N-1 to N. Only ever add entries; an
+ * applied entry never changes.
+ */
+export const MIGRATIONS: readonly string[] = [
+	`
+CREATE TABLE tasks (
+  id TEXT PRIMARY KEY,
+  plan TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE steps (
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  step TEXT NOT NULL,
+  result TEXT NOT NULL,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, step)
+) STRICT;
+
+CREATE TABLE questions (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  step TEXT NOT NULL,
+  question TEXT NOT NULL,
+  answer TEXT,
+  asked_at TEXT NOT NULL,
+  answered_at TEXT
+) STRICT;
+
+CREATE TABLE weights (
+  id INTEGER PRIMARY KEY,
+  measured_at TEXT NOT NULL,
+  kg REAL NOT NULL CHECK (kg > 0)
+) STRICT;
+
+CREATE TABLE memory_items (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('fact', 'lesson')),
+  uses INTEGER NOT NULL DEFAULT 0 CHECK (uses >= 0),
+  helped INTEGER NOT NULL DEFAULT 0 CHECK (helped >= 0)
+) STRICT;
+
+CREATE TABLE memory_versions (
+  item_id TEXT NOT NULL REFERENCES memory_items (id),
+  version INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (label IN ('private', 'public')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (item_id, version)
+) STRICT;
+
+CREATE TABLE task_summaries (
+  task_id TEXT PRIMARY KEY REFERENCES tasks (id),
+  body TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (label IN ('private', 'public')),
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE VIRTUAL TABLE search_index USING fts5 (body, kind UNINDEXED, ref UNINDEXED, label UNINDEXED);
+
+CREATE TABLE tool_outputs (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  step TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (label IN ('private', 'public')),
+  digest TEXT NOT NULL,
+  body TEXT NOT NULL,
+  saved_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE calls (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT,
+  step TEXT,
+  side TEXT NOT NULL CHECK (side IN ('mac', 'claude')),
+  mode TEXT NOT NULL CHECK (mode IN ('claude', 'local')),
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  effort TEXT,
+  request TEXT NOT NULL,
+  response TEXT,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  cache_tokens INTEGER,
+  cost REAL NOT NULL CHECK (cost >= 0),
+  plan_usage TEXT,
+  started_at TEXT NOT NULL,
+  ended_at TEXT NOT NULL,
+  manifest TEXT,
+  labels TEXT,
+  gateway_decision TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE telegram_updates (
+  update_id INTEGER PRIMARY KEY,
+  received_at TEXT NOT NULL,
+  body TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE telegram_offset (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  next_update INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE jobs (
+  name TEXT PRIMARY KEY,
+  schedule TEXT NOT NULL,
+  last_run_at TEXT,
+  last_result TEXT
+) STRICT;
+`,
+];
+
+/**
+ * Brings the schema up to date. Each pending entry runs in its own transaction, together with the version number, so a
+ * failed entry changes nothing and the next start retries it. A database newer than this code is refused.
+ */
+export function migrate(db: DatabaseSync, migrations: readonly string[]): void {
+	const current = userVersion(db);
+	if (current > migrations.length) {
+		throw new Error(`The database is at version ${current}, newer than this code (${migrations.length}). Nothing was changed.`);
+	}
+	for (const [index, sql] of migrations.entries()) {
+		if (index < current) continue;
+		transaction(db, () => {
+			db.exec(sql);
+			// An integer from our own list, so interpolating it is safe: PRAGMA takes no parameters.
+			db.exec(`PRAGMA user_version = ${index + 1}`);
+		});
+	}
+}
+
+export function userVersion(db: DatabaseSync): number {
+	return number(db.prepare("PRAGMA user_version").get(), "user_version");
+}

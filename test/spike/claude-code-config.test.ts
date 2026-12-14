@@ -11,6 +11,7 @@ import {
 	readSetupConfig,
 	writeConfig,
 } from "../../scripts/spike/claude-code-config.ts";
+import { CONFIG } from "../../src/config.ts";
 
 const HOOK_SOURCE = fileURLToPath(new URL("../../scripts/spike/guard-hook.ts", import.meta.url));
 
@@ -176,22 +177,25 @@ describe("Claude Code's state file", () => {
 });
 
 describe("readSetupConfig", () => {
-	const write = (content: unknown) => {
-		const path = join(base, "config.json");
-		writeFileSync(path, JSON.stringify(content));
-		return path;
-	};
+	const claudeCode = (section: unknown) => ({ claudeCode: section });
 
 	it("reads pai-code's settings and the tool folders", () => {
-		const path = write({ paiCode: { model: "m", effort: "e" }, toolFolders: [".npm"] });
-		expect(readSetupConfig(path)).toEqual({ paiCode: { model: "m", effort: "e" }, toolFolders: [".npm"] });
+		const config = claudeCode({ paiCode: { model: "m", effort: "e" }, toolFolders: [".npm"] });
+		expect(readSetupConfig(config)).toEqual({ paiCode: { model: "m", effort: "e" }, toolFolders: [".npm"] });
+	});
+
+	it("reads the repo's own config.json without throwing, with a model and an effort", () => {
+		const settings = readSetupConfig(CONFIG);
+		expect(settings.paiCode.model.length).toBeGreaterThan(0);
+		expect(settings.paiCode.effort.length).toBeGreaterThan(0);
+		expect(Array.isArray(settings.toolFolders)).toBe(true);
 	});
 
 	it("refuses a config without an effort", () => {
-		expect(() => readSetupConfig(write({ paiCode: { model: "m" }, toolFolders: [] }))).toThrow();
+		expect(() => readSetupConfig(claudeCode({ paiCode: { model: "m" }, toolFolders: [] }))).toThrow();
 	});
 
 	it("refuses a tool folder that goes up with ..", () => {
-		expect(() => readSetupConfig(write({ paiCode: { model: "m", effort: "e" }, toolFolders: ["../x"] }))).toThrow();
+		expect(() => readSetupConfig(claudeCode({ paiCode: { model: "m", effort: "e" }, toolFolders: ["../x"] }))).toThrow();
 	});
 });

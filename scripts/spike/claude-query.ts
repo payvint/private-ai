@@ -15,9 +15,10 @@ import { type Options, type SDKMessage, type SDKResultMessage, query } from "@an
 import { startProxy } from "../log-proxy.ts";
 import { checkLog, type Finding, type LogRecord } from "./redact.ts";
 import { CANARY, REQUEST_LOG, SYSTEM_PROMPT, USER_PROMPT, emptyCwd, ensureSpikeDirs, spikeModel } from "./shared.ts";
+import { CONFIG } from "../../src/config.ts";
 
 /** A small budget: one call costs far less, so a runaway call cannot spend much. */
-const MAX_BUDGET_USD = 0.05;
+const MAX_BUDGET_USD = CONFIG.models.claude.spikeBudgetUsd;
 
 export interface SpikeRun {
 	/** Check 1: the answer, and whether extra usage was in use. */

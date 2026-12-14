@@ -5,8 +5,9 @@
 import { realpathSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
+import { CONFIG, LOOPBACK } from "../../src/config.ts";
 
-export const DEFAULT_PORT = 8787;
+export const DEFAULT_PORT = CONFIG.network.reportPort;
 
 export interface ReportStub {
 	url: string;
@@ -34,10 +35,10 @@ export function startReportStub(port = DEFAULT_PORT): Promise<ReportStub> {
 	});
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(port, "127.0.0.1", () => {
+		server.listen(port, LOOPBACK, () => {
 			const address = server.address();
 			const bound = typeof address === "object" && address !== null ? address.port : port;
-			resolve({ url: `http://127.0.0.1:${bound}`, close: () => closeServer(server) });
+			resolve({ url: `http://${LOOPBACK}:${bound}`, close: () => closeServer(server) });
 		});
 	});
 }

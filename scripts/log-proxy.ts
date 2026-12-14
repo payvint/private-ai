@@ -8,8 +8,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { request as httpsRequest } from "node:https";
 import { type HeaderMap, type LogRecord, redactHeaders } from "./spike/redact.ts";
 import { ensureSpikeDirs, REQUEST_LOG } from "./spike/shared.ts";
+import { CONFIG, LOOPBACK } from "../src/config.ts";
 
-const UPSTREAM = "api.anthropic.com";
+const UPSTREAM = CONFIG.spike.proxyUpstreamHost;
 /** Headers that belong to one connection, not to the request: never forwarded. */
 const HOP_BY_HOP = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "upgrade"]);
 
@@ -45,7 +46,7 @@ async function forward(req: IncomingMessage, res: ServerResponse): Promise<void>
 	const time = new Date().toISOString();
 	write({ time, kind: "request", method: req.method, url: req.url, headers: redactHeaders(req.headers), body: body.toString("utf8") });
 	const headers = { ...withoutHopByHop(req.headers), host: UPSTREAM, "content-length": String(body.length), "accept-encoding": "identity" };
-	const upstream = httpsRequest({ hostname: UPSTREAM, port: 443, method: req.method, path: req.url, headers }, (response) => {
+	const upstream = httpsRequest({ hostname: UPSTREAM, port: CONFIG.spike.proxyUpstreamPort, method: req.method, path: req.url, headers }, (response) => {
 		const chunks: Buffer[] = [];
 		res.writeHead(response.statusCode ?? 502, withoutHopByHop(response.headers));
 		response.on("data", (chunk: Buffer) => {
@@ -74,11 +75,11 @@ export function startProxy(): Promise<RunningProxy> {
 		});
 	});
 	return new Promise((resolve) => {
-		server.listen(0, "127.0.0.1", () => {
+		server.listen(0, LOOPBACK, () => {
 			const address = server.address();
 			const port = typeof address === "object" && address !== null ? address.port : 0;
 			resolve({
-				url: `http://127.0.0.1:${port}`,
+				url: `http://${LOOPBACK}:${port}`,
 				close: () =>
 					new Promise((done) => {
 						server.close(() => done());
