@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { scratchFolder } from "../helpers.ts";
@@ -22,7 +22,9 @@ afterEach(() => {
 const offer = (apply: boolean) => offerClaudeDeny({ home: home.path, privateDir, apply });
 const writeSettings = (text: string) => {
 	mkdirSync(join(home.path, ".claude"), { recursive: true });
-	writeFileSync(settings, text, { mode: 0o644 });
+	writeFileSync(settings, text);
+	// The mode is set here, not by the create call, because a umask would change it (022 or 077).
+	chmodSync(settings, 0o644);
 };
 
 describe("offerClaudeDeny", () => {
