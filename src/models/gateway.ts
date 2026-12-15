@@ -203,6 +203,7 @@ function writeCall(options: GatewayOptions, step: StepRequest, entry: TableEntry
 		planUsage: attempt.planUsage,
 		startedAt,
 		endedAt: options.now().toISOString(),
+		manifest: step.manifest,
 		labels: labelsOf(step),
 		gatewayDecision: decision,
 	});

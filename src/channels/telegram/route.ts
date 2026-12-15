@@ -24,6 +24,8 @@ export interface Incoming {
 	command: string | undefined;
 	/** The local path of the largest photo, when the message has one. */
 	photo: string | undefined;
+	/** The message this one replies to, when it replies to one. */
+	replyTo: number | undefined;
 }
 
 export interface Routes {
@@ -73,6 +75,7 @@ async function routeMessage(routes: Routes, updateId: number, message: TgMessage
 		text: message.text,
 		command: commandOf(message.text),
 		photo,
+		replyTo: message.reply_to_message?.message_id,
 	});
 }
 
@@ -137,12 +140,12 @@ function commandOf(text: string | undefined): string | undefined {
 }
 
 /** Sends a question: its choices as buttons, one per row, and [Comment]. Its message is remembered as the question's. */
-export async function sendQuestion(routes: Routes, chatId: number, questionId: number): Promise<number | undefined> {
+export async function sendQuestion(routes: Routes, chatId: number, questionId: number, replyTo?: number): Promise<number | undefined> {
 	const row = questionRow(routes.db, questionId);
 	if (row === undefined || row.answered) return undefined;
 	const choices = row.choices.map((label, index) => [{ text: label, callback_data: `a:${questionId}:${index}` }]);
 	const markup = { inline_keyboard: [...choices, [{ text: "Comment", callback_data: `c:${questionId}` }]] };
-	const messageId = await routes.api.sendMessage(chatId, row.question, { markup });
+	const messageId = await routes.api.sendMessage(chatId, row.question, { markup, replyTo });
 	rememberMessage(routes.db, chatId, messageId, questionId, "question");
 	return messageId;
 }

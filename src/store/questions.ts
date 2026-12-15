@@ -35,3 +35,29 @@ export function openQuestions(db: DatabaseSync, task: TaskRef): number {
 		"n",
 	);
 }
+
+/** The questions still open that were sent to you (have a Telegram message) and were asked at or after `since`. */
+export function sentOpenSince(db: DatabaseSync, since: string): { id: number; task: string }[] {
+	const rows = db
+		.prepare(
+			`SELECT q.id, q.task_id FROM questions q
+			 WHERE q.answered_at IS NULL AND q.asked_at >= ?
+			   AND EXISTS (SELECT 1 FROM telegram_messages m WHERE m.question_id = q.id AND m.role = 'question')
+			 ORDER BY q.id`,
+		)
+		.all(since);
+	return rows.map((row) => ({ id: number(row, "id"), task: String(row.task_id) }));
+}
+
+/** The questions still open that no Telegram message carries yet, oldest first. */
+export function unsentQuestions(db: DatabaseSync): { id: number; task: string }[] {
+	const rows = db
+		.prepare(
+			`SELECT q.id, q.task_id FROM questions q
+			 WHERE q.answered_at IS NULL
+			   AND NOT EXISTS (SELECT 1 FROM telegram_messages m WHERE m.question_id = q.id AND m.role = 'question')
+			 ORDER BY q.id`,
+		)
+		.all();
+	return rows.map((row) => ({ id: number(row, "id"), task: String(row.task_id) }));
+}

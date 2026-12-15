@@ -127,6 +127,25 @@ CREATE TABLE telegram_messages (
   PRIMARY KEY (chat_id, message_id)
 ) STRICT;
 `,
+`
+CREATE TABLE task_messages (
+  chat_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  role TEXT NOT NULL CHECK (role IN ('origin', 'reply', 'ask')),
+  kind TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (chat_id, message_id, task_id)
+) STRICT;
+
+CREATE TABLE decisions (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('binding', 'reading', 'overrule')),
+  task_id TEXT,
+  detail TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+`,
 ];
 
 /**

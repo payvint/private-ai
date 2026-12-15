@@ -11,12 +11,14 @@ export type TaskRef = number;
 export type Move =
 	| { move: "next"; to: string }
 	| { move: "sleep"; until: number; to: string }
-	| { move: "ask"; question: string; deadline: number; to: string }
+	| { move: "ask"; question: string; deadline: number; to: string; choices?: readonly string[] }
 	| { move: "finish"; result: string };
 
 /** The input the task started with, and the answer when the phase runs after a question. `answer` is undefined when the
  * deadline came first. */
 export interface PhaseContext {
+	/** The task this phase runs for, so a phase can record what it sent under the task's id. */
+	task: TaskRef;
 	input: unknown;
 	answer?: string;
 }

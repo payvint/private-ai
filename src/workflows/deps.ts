@@ -1,0 +1,69 @@
+/**
+ * What the workflows share (architecture, sections 4 and 11). The gateway is built on first use, so a host that never runs a
+ * model step needs no Claude sign-in. The runtime exists only after the workflows are built, so it is read on use. A reply
+ * goes out through the port the Telegram intake fills in, and is recorded under the task that sent it.
+ */
+import type { DatabaseSync } from "node:sqlite";
+import type { Kind, Runtime, TaskRef } from "../core/runtime/types.ts";
+import type { GatewayOptions } from "../models/gateway.ts";
+import { recordMessage } from "../store/origins.ts";
+import { createTask } from "../store/tasks.ts";
+
+/** Sends a text as a reply to a message, and returns the new message's ID. */
+export type Notifier = (chatId: number, text: string, replyTo: number) => Promise<number>;
+
+export interface Ports {
+	notify?: Notifier;
+}
+
+export interface WorkflowDeps {
+	db: DatabaseSync;
+	gateway: () => GatewayOptions;
+	now: () => Date;
+	ports: Ports;
+	runtime: () => Runtime;
+}
+
+/** A message in a chat, by its chat and message IDs. */
+export interface Message {
+	chatId: number;
+	messageId: number;
+}
+
+/** How a task is linked to a message: an origin is a message the user sees as the task's own (the reply goes there); an ask is a
+ * message a reading task read, kept only so its question is a reply to it. */
+export type Link = { message: Message; role: "origin" | "ask" };
+
+/** The kind's name and version, as the runtime and the store name it, such as "reading@1". */
+export function labelOf(kind: Kind): string {
+	return `${kind.name}@${kind.version}`;
+}
+
+/** Sends a reply for a task, and records it under that task. Throws when no channel is connected. */
+export async function say(deps: WorkflowDeps, task: TaskRef, message: Message, text: string): Promise<void> {
+	const notify = deps.ports.notify;
+	if (notify === undefined) throw new Error("no channel is connected to reply on");
+	const sent = await notify(message.chatId, text, message.messageId);
+	recordMessage(deps.db, { chatId: message.chatId, messageId: sent, task: String(task), role: "reply", at: deps.now().toISOString() });
+}
+
+/**
+ * Starts a task of a kind, and creates its row in the tasks table, which its questions refer to. The row is created right
+ * after the start: a phase asks nothing before its first model call returns, so the row always exists first.
+ */
+export async function startTask(deps: WorkflowDeps, kind: Kind, input: unknown, link?: Link): Promise<TaskRef> {
+	const at = deps.now().toISOString();
+	const task = await deps.runtime().start(kind, input);
+	createTask(deps.db, { id: String(task), plan: { kind: labelOf(kind) }, at });
+	if (link !== undefined) {
+		recordMessage(deps.db, {
+			chatId: link.message.chatId,
+			messageId: link.message.messageId,
+			task: String(task),
+			role: link.role,
+			kind: labelOf(kind),
+			at,
+		});
+	}
+	return task;
+}

@@ -80,7 +80,7 @@ function definitionFor(kind: Kind, questions: QuestionLog, now: () => number) {
 				await runtime.sleepUntil(move.until, { phase: move.to }, context);
 				return;
 			case "ask": {
-				const question = questions.asked(Number(task.id), step, move.question, at());
+				const question = questions.asked(Number(task.id), step, move.question, at(), move.choices);
 				await runtime.commit(
 					() => ({
 						status: "sleeping",
@@ -109,7 +109,7 @@ function definitionFor(kind: Kind, questions: QuestionLog, now: () => number) {
 		context: Context,
 		answer?: string,
 	): Promise<void> => {
-		const move = await phase({ input: task.input, answer });
+		const move = await phase({ task: Number(task.id), input: task.input, answer });
 		await apply(move, name, task, runtime, context);
 	};
 

@@ -5,6 +5,7 @@ import { CONFIG } from "../../../src/config.ts";
 import { pairChat } from "../../../src/channels/telegram/pairing.ts";
 import { type TelegramFolders, telegramIntake } from "../../../src/channels/telegram/intake.ts";
 import type { TgUpdate } from "../../../src/channels/telegram/types.ts";
+import type { Inbound } from "../../../src/intake/take.ts";
 import { fakeLog, fakeRuntime, testDatabase, textUpdate, waitFor } from "./fakes.ts";
 
 /** A synthetic token, shaped like BotFather's. */
@@ -57,7 +58,16 @@ describe("the Telegram intake", () => {
 	});
 	afterEach(() => t.remove());
 
-	const context = () => ({ db: t.db, runtime: runtime.runtime, log, now: NOW });
+	// The workflows record each message they are handed; the intake's own work is the poll, the handoff and the sweep.
+	const taken: Inbound[] = [];
+	const context = () => ({
+		db: t.db,
+		runtime: runtime.runtime,
+		log,
+		now: NOW,
+		workflows: { kinds: [], take: async (message: Inbound) => void taken.push(message) },
+		ports: {},
+	});
 
 	function writeToken(mode: number, value = TOKEN): void {
 		const path = join(folders.config, CONFIG.telegram.tokenFile);
@@ -100,19 +110,18 @@ describe("the Telegram intake", () => {
 		expect(log.events[0]).toMatchObject({ level: "error", code: "telegram.failed" });
 	});
 
-	it("with a token, it registers the commands, polls, and answers a paired chat quoting its message", async () => {
+	it("with a token, it registers the commands, polls, and hands a paired chat's message to the workflows", async () => {
 		writeToken(0o600);
 		pairChat(folders.settings, 1);
 		const fetch = telegramFetch([[textUpdate(10, 1, "hello")]]);
 		const intake = await telegramIntake(context(), folders, fetch.fetch);
 		intake.pause();
 		intake.resume();
-		await waitFor(() => fetch.seen.some((call) => call.url.endsWith("/sendMessage")));
+		await waitFor(() => taken.length > 0);
 		await intake.stop();
 		const commands = fetch.seen.find((call) => call.url.endsWith("/setMyCommands"));
 		expect(commands?.body.commands).toHaveLength(CONFIG.telegram.commands.length);
-		const reply = fetch.seen.find((call) => call.url.endsWith("/sendMessage"));
-		expect(reply?.body).toEqual({ chat_id: 1, text: CONFIG.telegram.ackText, reply_parameters: { message_id: 10 } });
+		expect(taken[0]).toMatchObject({ chatId: 1, messageId: 10, text: "hello", replyTo: undefined });
 		expect(log.events.map((event) => event.code)).toContain("telegram.start");
 	});
 

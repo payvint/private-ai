@@ -33,6 +33,8 @@ export interface StepRequest {
 	asked?: Level;
 	/** The JSON schema of the step's output, where it has one. */
 	schema?: JsonSchema;
+	/** The manifest of the context the items were built from, kept with the call record. */
+	manifest?: unknown;
 }
 
 export type Outcome =

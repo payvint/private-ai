@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { buildContext, type BuildInput } from "../../src/context/builder.ts";
+
+const base: BuildInput = {
+	moment: "start",
+	rules: "You read one message.",
+	tools: "No tools.",
+	needs: "",
+	lessons: [{ id: "lesson-1", label: "public", body: "Ask once when unsure." }],
+	message: "70.2 kg today",
+	goal: "Return the parts of the message.",
+};
+
+describe("the context builder", () => {
+	it("puts the parts in order, with the goal last, and leaves out an empty part", () => {
+		const built = buildContext(base);
+		expect(built.items.map((item) => item.text)).toEqual([
+			"You read one message.",
+			"No tools.",
+			"Ask once when unsure.",
+			"70.2 kg today",
+			"Return the parts of the message.",
+		]);
+		expect(built.items.at(-1)?.text).toBe(base.goal);
+	});
+
+	it("gives each part its label and puts the rules in the rules part", () => {
+		const built = buildContext(base);
+		expect(built.items.map((item) => [item.part, item.label])).toEqual([
+			["rules", "public"],
+			["rules", "public"],
+			["content", "public"],
+			["content", "private"],
+			["content", "public"],
+		]);
+	});
+
+	it("records a manifest of every part, with its label, its size and the lesson's ID", () => {
+		const { manifest } = buildContext(base);
+		expect(manifest.version).toBe(1);
+		expect(manifest.moment).toBe("start");
+		expect(manifest.parts.map((part) => part.name)).toEqual(["rules", "tools", "lesson", "brief", "goal"]);
+		expect(manifest.parts[2]).toMatchObject({ id: "lesson-1", label: "public" });
+		expect(manifest.parts[0]?.chars).toBe("You read one message.".length);
+		expect(manifest.tokens).toBe(manifest.parts.reduce((sum, part) => sum + part.tokens, 0));
+	});
+
+	it("rebuilds a resume from the record: the question and the answer are in the brief", () => {
+		const built = buildContext({ ...base, moment: "resume", question: { text: "Which?", answer: "only answer the question" } });
+		const brief = built.items.find((item) => item.text.startsWith("70.2 kg today"));
+		expect(brief?.text).toBe("70.2 kg today\n\nQuestion asked: Which?\nYour answer: only answer the question");
+		expect(built.manifest.moment).toBe("resume");
+	});
+
+	it("says when no answer came in time, on resume", () => {
+		const built = buildContext({ ...base, moment: "resume", question: { text: "Which?" } });
+		expect(built.items.at(-2)?.text).toContain("No answer came in time.");
+	});
+
+	it("leaves the brief as the message alone at the start, even when a question is given", () => {
+		const built = buildContext({ ...base, question: { text: "Which?" } });
+		expect(built.items.at(-2)?.text).toBe("70.2 kg today");
+	});
+});

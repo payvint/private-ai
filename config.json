@@ -177,7 +177,6 @@
 		"pairingCodeLength": 12,
 		"pairingGroup": 4,
 		"pairingSaltBytes": 16,
-		"ackText": "Got it. No workflow is connected to this message yet.",
 		"noteText": "Noted.",
 		"noAnswerText": "That question is already answered or is no longer open.",
 		"commentPromptText": "Reply to this message with your comment.",
@@ -196,5 +195,20 @@
 			{ "command": "jobs", "description": "Show the scheduled jobs" },
 			{ "command": "files", "description": "Show your files" }
 		]
+	},
+	"intake": {
+		"windowMinutes": 10,
+		"answerMinutes": 60,
+		"choices": 2,
+		"sweepMs": 2000,
+		"logKinds": [],
+		"charsPerToken": 4,
+		"unsureText": "I'm not sure how to read this message. Which of these is it?",
+		"readFailedText": "I couldn't check that message, so nothing was logged. Please send it again.",
+		"ambiguousText": "This message became more than one part, so I can't tell which one your reply is about. Reply to one of the replies, or send a new message.",
+		"expiredText": "No answer came in time, so nothing was logged from that message.",
+		"partText": "Noted ({kind}).",
+		"unreadableText": "I can only read text messages for now.",
+		"stillUnsureText": "I still can't tell what this message is, so nothing was logged. Please send it again in another way."
 	}
 }

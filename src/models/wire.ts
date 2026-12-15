@@ -10,7 +10,7 @@ import { CONFIG, paths } from "../config.ts";
 import type { AppLog } from "../log/app-log.ts";
 import { sdkQuery } from "./claude-sdk.ts";
 import type { ClaudeDeps } from "./claude.ts";
-import type { GatewayOptions } from "./gateway.ts";
+import type { GatewayOptions, LaneRunner } from "./gateway.ts";
 import { type LocalClient, ollamaClient } from "./ollama.ts";
 import { startRecordingProxy } from "./proxy.ts";
 import { scaleFrom, tableFrom } from "./table.ts";
@@ -34,7 +34,7 @@ function claudeDeps(): ClaudeDeps {
 }
 
 /** The gateway's options from config.json, over the given database and app log. */
-export function productionGateway(db: DatabaseSync, log: AppLog): GatewayOptions {
+export function productionGateway(db: DatabaseSync, log: AppLog, inLane?: LaneRunner): GatewayOptions {
 	const scale = scaleFrom(CONFIG.models.claude);
 	const local: LocalClient = ollamaClient({ url: paths().ollamaUrl, maxTokens: CONFIG.models.local.maxTokens });
 	return {
@@ -47,5 +47,6 @@ export function productionGateway(db: DatabaseSync, log: AppLog): GatewayOptions
 		claude: claudeDeps(),
 		log,
 		now: () => new Date(),
+		...(inLane === undefined ? {} : { inLane }),
 	};
 }
