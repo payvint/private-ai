@@ -10,10 +10,10 @@ import {
 	guardPath,
 	readSetupConfig,
 	writeConfig,
-} from "../../scripts/spike/claude-code-config.ts";
+} from "../../src/setup/claude-code.ts";
 import { CONFIG } from "../../src/config.ts";
 
-const HOOK_SOURCE = fileURLToPath(new URL("../../scripts/spike/guard-hook.ts", import.meta.url));
+const HOOK_SOURCE = fileURLToPath(new URL("../../src/setup/guard-hook.ts", import.meta.url));
 
 interface Settings {
 	sandbox: {

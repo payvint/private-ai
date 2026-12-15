@@ -13,12 +13,15 @@
 		"backups": "backups",
 		"inbox": "inbox",
 		"claudeCode": "claude-code",
-		"codingProject": "private-ai"
+		"codingProject": "private-ai",
+		"agent": "agent"
 	},
 	"files": {
 		"database": "private-ai.db",
 		"tasks": "tasks.db",
-		"settings": "settings.json"
+		"settings": "settings.json",
+		"paused": "paused",
+		"adopted": "adopted.json"
 	},
 	"network": {
 		"ollamaPort": 11434,
@@ -120,7 +123,8 @@
 	},
 	"launchd": {
 		"throttleSeconds": 5,
-		"spikeLabel": "ai.private-ai.spike"
+		"spikeLabel": "ai.private-ai.spike",
+		"serviceLabel": "ai.private-ai.host"
 	},
 	"system": {
 		"python": "/usr/bin/python3",
@@ -138,5 +142,59 @@
 		"claudeConcurrency": 1,
 		"retryWindowSeconds": 30,
 		"retryIntervalMs": 500
+	},
+	"service": {
+		"pollMs": 2000,
+		"statusMs": 10000,
+		"drainTimeoutMs": 30000,
+		"releasesKept": 5,
+		"errorsKept": 20,
+		"statusStaleSeconds": 120,
+		"statusFile": "status.json",
+		"deploysFile": "deploys.jsonl",
+		"checkCommand": ["npm", "run", "-s", "check"]
+	},
+	"dev": {
+		"folder": ".dev",
+		"privateFolder": "private",
+		"outboxFolder": "outbox",
+		"localClass": "coding",
+		"localModels": "queue",
+		"fakeReply": "ok"
+	},
+	"telegram": {
+		"apiHost": "https://api.telegram.org",
+		"tokenFile": "telegram-token",
+		"photosFolder": "photos",
+		"allowedUpdates": ["message", "callback_query"],
+		"pollTimeoutSeconds": 25,
+		"retryMs": 2000,
+		"maxRetryMs": 60000,
+		"maxAttempts": 3,
+		"maxFileBytes": 20971520,
+		"pairingMinutes": 10,
+		"pairingAttempts": 5,
+		"pairingCodeLength": 12,
+		"pairingGroup": 4,
+		"pairingSaltBytes": 16,
+		"ackText": "Got it. No workflow is connected to this message yet.",
+		"noteText": "Noted.",
+		"noAnswerText": "That question is already answered or is no longer open.",
+		"commentPromptText": "Reply to this message with your comment.",
+		"pairedText": "Paired. Replies will come to this chat.",
+		"pairFailedText": "This chat is not the one paired with the assistant, or the code expired. Run npm run pair for a new code.",
+		"commands": [
+			{ "command": "food", "description": "Log a meal" },
+			{ "command": "weight", "description": "Log your weight" },
+			{ "command": "train", "description": "Log a training session" },
+			{ "command": "plan", "description": "Plan the coming days" },
+			{ "command": "trend", "description": "Show the trend" },
+			{ "command": "profile", "description": "Show or change your profile" },
+			{ "command": "feedback", "description": "Send feedback" },
+			{ "command": "stats", "description": "Show the stats" },
+			{ "command": "night", "description": "Run the nightly job" },
+			{ "command": "jobs", "description": "Show the scheduled jobs" },
+			{ "command": "files", "description": "Show your files" }
+		]
 	}
 }

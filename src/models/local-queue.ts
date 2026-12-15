@@ -95,8 +95,11 @@ export function startLocalQueue(options: QueueOptions): Promise<RunningQueue> {
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(options.port, LOOPBACK, () => {
+			// The port it bound: the one asked for, or a free one when the asked port is 0.
+			const address = server.address();
+			const port = typeof address === "object" && address !== null ? address.port : options.port;
 			resolve({
-				url: `http://${LOOPBACK}:${options.port}`,
+				url: `http://${LOOPBACK}:${port}`,
 				close: () =>
 					new Promise((done) => {
 						server.close(() => done());

@@ -47,3 +47,18 @@ describe("the store's questions", () => {
 		db.close();
 	});
 });
+
+describe("a question's choices", () => {
+	it("are kept with the question as JSON, and nothing is kept when there are none", () => {
+		const scratch = scratchFolder("pai-choices-");
+		const db = openDatabase(join(scratch.path, "t.db"));
+		createTask(db, { id: "9", plan: {}, at: "2026-12-14T10:00:00.000Z" });
+		const log = questionLog(db);
+		const withChoices = log.asked(9, "ask", "Which?", "2026-12-14T10:00:00.000Z", ["Yes", "No"]);
+		const without = log.asked(9, "other", "Free text?", "2026-12-14T10:00:00.000Z");
+		expect(db.prepare("SELECT choices FROM questions WHERE id = ?").get(withChoices)).toEqual({ choices: '["Yes","No"]' });
+		expect(db.prepare("SELECT choices FROM questions WHERE id = ?").get(without)).toEqual({ choices: null });
+		db.close();
+		scratch.remove();
+	});
+});

@@ -114,6 +114,19 @@ CREATE TABLE jobs (
   last_result TEXT
 ) STRICT;
 `,
+`
+ALTER TABLE telegram_updates ADD COLUMN handled_at TEXT;
+ALTER TABLE telegram_updates ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE questions ADD COLUMN choices TEXT;
+
+CREATE TABLE telegram_messages (
+  chat_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  question_id INTEGER NOT NULL REFERENCES questions (id),
+  role TEXT NOT NULL CHECK (role IN ('question', 'comment')),
+  PRIMARY KEY (chat_id, message_id)
+) STRICT;
+`,
 ];
 
 /**

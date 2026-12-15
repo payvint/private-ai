@@ -9,14 +9,14 @@ import { number } from "./rows.ts";
 
 export function questionLog(db: DatabaseSync): QuestionLog {
 	return {
-		asked(task: TaskRef, step: string, question: string, at: string): number {
+		asked(task: TaskRef, step: string, question: string, at: string, choices?: readonly string[]): number {
 			const open = db
 				.prepare("SELECT id FROM questions WHERE task_id = ? AND step = ? AND answered_at IS NULL ORDER BY id LIMIT 1")
 				.get(String(task), step);
 			if (open !== undefined) return number(open, "id");
 			const result = db
-				.prepare("INSERT INTO questions (task_id, step, question, asked_at) VALUES (?, ?, ?, ?)")
-				.run(String(task), step, question, at);
+				.prepare("INSERT INTO questions (task_id, step, question, asked_at, choices) VALUES (?, ?, ?, ?, ?)")
+				.run(String(task), step, question, at, choices === undefined ? null : JSON.stringify(choices));
 			return Number(result.lastInsertRowid);
 		},
 		answered(task: TaskRef, id: number, text: string, at: string): boolean {

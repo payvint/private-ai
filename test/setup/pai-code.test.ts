@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Roots, configDir, guardPath, writeConfig } from "../../scripts/spike/claude-code-config.ts";
+import { type Roots, configDir, guardPath, writeConfig } from "../../src/setup/claude-code.ts";
 
-const HOOK_SOURCE = fileURLToPath(new URL("../../scripts/spike/guard-hook.ts", import.meta.url));
+const HOOK_SOURCE = fileURLToPath(new URL("../../src/setup/guard-hook.ts", import.meta.url));
 
 /** A stand-in for claude: it prints what pai-code passes it, and nothing else. */
 const FAKE_CLAUDE = [

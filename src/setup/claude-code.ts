@@ -1,14 +1,13 @@
 /**
  * Writes Claude Code's configuration for private-ai into ~/PrivateAI, and the state file that marks Claude Code's first-run
- * setup as done. The setup command, `npm run setup`, will run this. Every root is a parameter, so tests use temporary folders;
- * only the command at the bottom uses your home folder. A run is idempotent: it keeps every key of the state file (the login
- * is there), and rewrites the rest. It never touches ~/.claude.
+ * setup as done. `npm run setup` runs this (src/setup/setup.ts). Every root is a parameter, so tests use temporary folders.
+ * A run is idempotent: it keeps every key of the state file (the login is there), and rewrites the rest. It never touches
+ * ~/.claude.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIG } from "../../src/config.ts";
+import { CONFIG } from "../config.ts";
 
 export interface Roots {
 	/** Your home folder. */
@@ -36,7 +35,7 @@ function safePath(path: string): string {
 }
 
 /** Claude Code's permission rules take an absolute path as "//" and the path without its leading slash. */
-function rule(tool: string, path: string): string {
+export function rule(tool: string, path: string): string {
 	return `${tool}(//${safePath(path).replace(/^\//, "")}/**)`;
 }
 
@@ -202,29 +201,5 @@ export function readSetupConfig(config: unknown): { paiCode: { model: string; ef
 	return { paiCode: { model: paiCode.model, effort: paiCode.effort }, toolFolders: folders as string[] };
 }
 
-const HOOK_SOURCE = fileURLToPath(new URL("./guard-hook.ts", import.meta.url));
-
-/** True when this file is the program Node was started with. Real paths are compared, since Node loads symlinks as their targets. */
-function isEntry(): boolean {
-	try {
-		return realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url);
-	} catch {
-		return false;
-	}
-}
-
-if (isEntry()) {
-	const home = homedir();
-	const setup = readSetupConfig(CONFIG);
-	const roots: Roots = {
-		home,
-		aiWork: join(home, CONFIG.folders.aiWork),
-		privateDir: join(home, CONFIG.folders.privateFolder),
-		node: process.execPath,
-		toolFolders: setup.toolFolders.map((folder) => join(home, folder)),
-		paiCode: setup.paiCode,
-		hookSource: HOOK_SOURCE,
-	};
-	writeConfig(roots);
-	console.log(`Wrote Claude Code's configuration to ${configDir(roots)}.`);
-}
+/** The guard hook that writeConfig copies into your private folder. */
+export const HOOK_SOURCE = fileURLToPath(new URL("./guard-hook.ts", import.meta.url));

@@ -10,9 +10,9 @@ vi.hoisted(() => {
 	process.env.PRIVATE_AI_HOOK_IMPORT = "1";
 });
 
-const { decide, isInside } = await import("../../scripts/spike/guard-hook.ts");
+const { decide, hookExit, isInside, main } = await import("../../src/setup/guard-hook.ts");
 
-const GUARD = fileURLToPath(new URL("../../scripts/spike/guard-hook.ts", import.meta.url));
+const GUARD = fileURLToPath(new URL("../../src/setup/guard-hook.ts", import.meta.url));
 const childEnv = (): NodeJS.ProcessEnv =>
 	Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "PRIVATE_AI_HOOK_IMPORT"));
 
@@ -148,5 +148,46 @@ describe("the hook run as a command", () => {
 		const refused = run(JSON.stringify(readCall(join(priv, "data", "private.txt"))), [work], link);
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain("outside ~/AI_Work");
+	});
+});
+
+describe("hookExit and main, run in this process", () => {
+	const allowed = () => JSON.stringify(readCall(join(project, "notes.md")));
+	const refused = () => JSON.stringify(readCall(join(priv, "data", "private.txt")));
+
+	it("returns 0 with no message for an allowed call", () => {
+		expect(hookExit([work], allowed)).toEqual({ code: 0 });
+	});
+
+	it("returns 2 with the reason for a refused call", () => {
+		const result = hookExit([work], refused);
+		expect(result.code).toBe(2);
+		expect(result.message).toContain("outside ~/AI_Work");
+	});
+
+	it("returns 2 without reading the input when the work folder is missing or not absolute", () => {
+		const unread = () => {
+			throw new Error("should not read");
+		};
+		expect(hookExit([], unread)).toMatchObject({ code: 2 });
+		expect(hookExit(["relative/AI_Work"], unread)).toMatchObject({ code: 2 });
+	});
+
+	it("writes the reason and returns 2 for a refused call through main", () => {
+		const lines: string[] = [];
+		expect(main([work], refused, (line) => lines.push(line))).toBe(2);
+		expect(lines.join("")).toContain("outside ~/AI_Work");
+	});
+
+	it("blocks the call, with a fixed message, when the input cannot be read", () => {
+		const lines: string[] = [];
+		expect(main([work], () => "not json", (line) => lines.push(line))).toBe(2);
+		expect(lines).toEqual(["private-ai: the hook failed, so the call is blocked\n"]);
+	});
+
+	it("returns 0 with nothing written for an allowed call", () => {
+		const lines: string[] = [];
+		expect(main([work], allowed, (line) => lines.push(line))).toBe(0);
+		expect(lines).toEqual([]);
 	});
 });
