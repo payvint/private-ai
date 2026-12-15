@@ -210,5 +210,16 @@
 		"partText": "Noted ({kind}).",
 		"unreadableText": "I can only read text messages for now.",
 		"stillUnsureText": "I still can't tell what this message is, so nothing was logged. Please send it again in another way."
+	},
+	"weight": {
+		"kgPerPound": 0.45359237,
+		"trendDays": 7,
+		"storedLine": "Got it: {kg} kg today",
+		"noneLine": "No weight in the last {days} days.",
+		"averageLine": "Average over the last {days} days: {average} kg, from {count} weights.",
+		"changeLine": "Change over that time: {change} kg."
+	},
+	"reply": {
+		"attempts": 2
 	}
 }

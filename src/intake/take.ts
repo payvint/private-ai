@@ -8,8 +8,9 @@ import { recordDecision } from "../store/decisions.ts";
 import { recentTaskOfKind, tasksOfMessage } from "../store/origins.ts";
 import { sentOpenSince } from "../store/questions.ts";
 import type { Bound } from "../workflows/bound.ts";
-import { say, startTask, type WorkflowDeps } from "../workflows/deps.ts";
+import { type Kinds, say, startTask, type WorkflowDeps } from "../workflows/deps.ts";
 import type { ReadingInput } from "../workflows/reading.ts";
+import type { TrendInput } from "../workflows/trend.ts";
 import { bind, type Binding, type BindingFacts } from "./binding.ts";
 import { draftOf } from "./draft.ts";
 
@@ -46,6 +47,12 @@ async function read(deps: WorkflowDeps, reading: Kind, message: Inbound, text: s
 	await startTask(deps, reading, input, { message, role: "ask" });
 }
 
+/** `/trend`, a command, starts the trend workflow directly: the command already says what you want. */
+async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
+	const input: TrendInput = { chatId: message.chatId, messageId: message.messageId, text, bound: { rule: "command", command: "trend" } };
+	await startTask(deps, kind, input, { message, role: "origin" });
+}
+
 /** The text is the answer to the one question still open. The task is told; the reply goes under that task. */
 async function answer(deps: WorkflowDeps, message: Inbound, task: string, question: number, text: string): Promise<void> {
 	const outcome = await deps.runtime().answer(Number(task), question, text);
@@ -57,7 +64,7 @@ async function answer(deps: WorkflowDeps, message: Inbound, task: string, questi
 }
 
 /** Binds one message and acts on the binding. A message with no text cannot be read yet, so it is said so. */
-export async function take(deps: WorkflowDeps, reading: Kind, message: Inbound): Promise<void> {
+export async function take(deps: WorkflowDeps, kinds: Kinds, message: Inbound): Promise<void> {
 	if (message.text === undefined) {
 		await deps.ports.notify?.(message.chatId, CONFIG.intake.unreadableText, message.messageId);
 		return;
@@ -78,10 +85,11 @@ export async function take(deps: WorkflowDeps, reading: Kind, message: Inbound):
 			return;
 		case "reply":
 		case "recent":
-			return read(deps, reading, message, text, { rule: binding.rule, task: binding.task });
+			return read(deps, kinds.reading, message, text, { rule: binding.rule, task: binding.task });
 		case "command":
-			return read(deps, reading, message, text, { rule: "command", command: binding.command });
+			if (binding.command === "trend") return trend(deps, kinds.trend, message, text);
+			return read(deps, kinds.reading, message, text, { rule: "command", command: binding.command });
 		case "read":
-			return read(deps, reading, message, text, { rule: "read" });
+			return read(deps, kinds.reading, message, text, { rule: "read" });
 	}
 }

@@ -14,3 +14,11 @@ export const READING_RULES = [
 ].join(" ");
 
 export const READING_GOAL = "Return the reading: whether it is sure, its parts, or two alternatives when it is not sure.";
+
+export const REPLY_RULES = [
+	"You write one short reply to the person who logs weight, food and training, and who asks about it.",
+	"Write only what the facts say, in plain words, in one to three short sentences, and address the person as you.",
+	"Use only the numbers in the facts, and write no other number.",
+].join(" ");
+
+export const REPLY_GOAL = "Return the reply as the reply field of the JSON.";

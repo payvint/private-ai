@@ -38,3 +38,11 @@ export function draftOf(text: string): DraftWeight[] {
 	}
 	return drafts;
 }
+
+/**
+ * A question about how the weight is going, such as "how's my weight going?". Code reads it as a weight question, so the
+ * trend workflow answers it. The model still reads every message first; this only picks the workflow for a question it read.
+ */
+export function isWeightTrendAsk(text: string): boolean {
+	return /\bweight\b/i.test(text) && /\b(going|trend|average|progress|doing)\b/i.test(text);
+}

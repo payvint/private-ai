@@ -146,6 +146,17 @@ CREATE TABLE decisions (
   at TEXT NOT NULL
 ) STRICT;
 `,
+`
+ALTER TABLE weights ADD COLUMN task_id TEXT REFERENCES tasks (id);
+
+CREATE TABLE lesson_candidates (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT REFERENCES tasks (id),
+  workflow TEXT NOT NULL,
+  body TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+`,
 ];
 
 /**

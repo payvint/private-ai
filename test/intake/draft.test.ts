@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftOf } from "../../src/intake/draft.ts";
+import { draftOf, isWeightTrendAsk } from "../../src/intake/draft.ts";
 
 describe("code's draft of a message", () => {
 	it("reads a weight with its unit", () => {
@@ -27,3 +27,18 @@ describe("code's draft of a message", () => {
 		]);
 	});
 });
+
+describe("a question about the weight's trend", () => {
+	it("is a question that asks how the weight is going", () => {
+		expect(isWeightTrendAsk("how's my weight going?")).toBe(true);
+		expect(isWeightTrendAsk("is my weight trend down")).toBe(true);
+		expect(isWeightTrendAsk("weight average please")).toBe(true);
+	});
+
+	it("is not a weight log, a question without the word weight, or a weight with no question about its trend", () => {
+		expect(isWeightTrendAsk("70.2 kg today")).toBe(false);
+		expect(isWeightTrendAsk("what is the weather going to be")).toBe(false);
+		expect(isWeightTrendAsk("I weigh 70 kg, going well")).toBe(false);
+	});
+});
+

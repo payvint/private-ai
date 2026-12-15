@@ -103,3 +103,8 @@ function versionOf(row: Row): MemoryVersion {
 		createdAt: text(row, "created_at"),
 	};
 }
+
+/** Whether a task has already left its summary. A close that runs again after a crash checks this first. */
+export function hasTaskSummary(db: DatabaseSync, task: string): boolean {
+	return db.prepare("SELECT 1 FROM task_summaries WHERE task_id = ?").get(task) !== undefined;
+}

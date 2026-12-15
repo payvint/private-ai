@@ -1,71 +1,11 @@
-import { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../../src/config.ts";
-import { openRuntime } from "../../src/core/runtime/durable.ts";
+import { noWorkflows, workflowsOf } from "../../src/workflows/index.ts";
 import type { Runtime } from "../../src/core/runtime/types.ts";
-import { sweepQuestions } from "../../src/intake/sweep.ts";
-import type { Inbound } from "../../src/intake/take.ts";
-import { questionLog } from "../../src/store/questions.ts";
 import { createTask } from "../../src/store/tasks.ts";
 import { recordMessage } from "../../src/store/origins.ts";
-import { noWorkflows, workflowsOf, type Workflows } from "../../src/workflows/index.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
-import { type Sent, fakeChat, fakeClock, gatewayFor, localModel } from "./fakes.ts";
-import type { DatabaseSync } from "node:sqlite";
-import type { LocalChat } from "../../src/models/ollama.ts";
-
-const START = Date.UTC(2026, 11, 15, 8, 0, 0);
-
-interface Harness {
-	db: DatabaseSync;
-	sent: Sent[];
-	calls: LocalChat[];
-	workflows: Workflows;
-	runtime: () => Runtime;
-	advance: (ms: number) => Promise<void>;
-	sweep: () => Promise<number>;
-	message: (messageId: number, text: string | undefined, extra?: Partial<Inbound>) => Inbound;
-	decisions: (kind: string) => Array<{ task: string | null; detail: Record<string, unknown> }>;
-}
-
-function part(kind: string, text: string, extra: Record<string, unknown> = {}) {
-	return { kind, text, fromDraft: false, ...extra };
-}
-
-/** The workflows on a real runtime over a temporary database, with a recording chat and a local model that answers in order. */
-async function harness(replies: Array<object | string>): Promise<Harness> {
-	const scratch = testDatabase();
-	const db = scratch.db;
-	const chat = fakeChat();
-	const model = localModel(replies);
-	const timer = fakeClock(START);
-	let open: Runtime | undefined;
-	const runtime = (): Runtime => {
-		if (open === undefined) throw new Error("not open in this test");
-		return open;
-	};
-	const workflows = workflowsOf(
-		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify }, runtime },
-		() => gatewayFor(db, model.local, () => new Date(timer.now())),
-	);
-	open = await openRuntime(new MemoryStorage(), { kinds: [...workflows.kinds], questions: questionLog(db), clock: timer.clock });
-	return {
-		db,
-		sent: chat.sent,
-		calls: model.calls,
-		workflows,
-		runtime: () => runtime(),
-		advance: timer.advance,
-		sweep: () =>
-			sweepQuestions({ api: chat.api, db, runtime: runtime(), settingsPath: "", photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined }, 1),
-		message: (messageId, text, extra = {}) => ({ chatId: 1, messageId, text, command: undefined, replyTo: undefined, ...extra }),
-		decisions: (kind) =>
-			db.prepare("SELECT task_id, detail FROM decisions WHERE kind = ? ORDER BY id").all(kind).map((row) => ({
-				task: row.task_id === null ? null : String(row.task_id),
-				detail: JSON.parse(String(row.detail)) as Record<string, unknown>,
-			})),
-	};
-}
+import { harness, type Harness, part, START } from "./harness.ts";
 
 describe("the reading workflow, run on a real runtime", () => {
 	let h: Harness;
@@ -77,10 +17,13 @@ describe("the reading workflow, run on a real runtime", () => {
 	});
 
 	it("a weight with a clear reading is one part, and the part replies to the message", async () => {
-		h = await harness([{ sure: true, parts: [part("weight", "70.2 kg", { value: 70.2, unit: "kg", fromDraft: true })], alternatives: [] }]);
+		h = await harness([
+			{ sure: true, parts: [part("weight", "70.2 kg", { value: 70.2, unit: "kg", fromDraft: true })], alternatives: [] },
+			{ reply: "Got it: 70.2 kg today." },
+		]);
 		await h.workflows.take(h.message(10, "70.2 kg today"));
 		await waitFor(() => h.sent.length === 1);
-		expect(h.sent[0]).toMatchObject({ chatId: 1, text: "Noted (weight).", replyTo: 10 });
+		expect(h.sent[0]).toMatchObject({ chatId: 1, text: "Got it: 70.2 kg today.", replyTo: 10 });
 		expect(h.decisions("binding")).toEqual([{ task: null, detail: { rule: "read", chatId: 1, messageId: 10 } }]);
 		const manifest = JSON.parse(String(h.db.prepare("SELECT manifest FROM calls").get()?.manifest)) as { moment: string; parts: Array<{ name: string }> };
 		expect(manifest.moment).toBe("start");
@@ -236,7 +179,10 @@ describe("the reading workflow, run on a real runtime", () => {
 	});
 
 	it("a command starts a reading, and the binding records the command", async () => {
-		h = await harness([{ sure: true, parts: [part("weight", "70 kg", { value: 70, unit: "kg", fromDraft: true })], alternatives: [] }]);
+		h = await harness([
+			{ sure: true, parts: [part("weight", "70 kg", { value: 70, unit: "kg", fromDraft: true })], alternatives: [] },
+			{ reply: "Got it: 70 kg today." },
+		]);
 		await h.workflows.take(h.message(50, "/weight 70 kg", { command: "weight" }));
 		await waitFor(() => h.sent.length === 1);
 		expect(h.decisions("binding")[0]?.detail).toMatchObject({ rule: "command" });
@@ -254,7 +200,7 @@ describe("the reading workflow, run on a real runtime", () => {
 });
 
 describe("the workflow entry points", () => {
-	it("the reading and the part are the kinds, and building them makes no model call", () => {
+	it("the reading, the weight, the trend and the part are the kinds, and building them makes no model call", () => {
 		const scratch = testDatabase();
 		const runtime = (): Runtime => {
 			throw new Error("not used");
@@ -262,7 +208,7 @@ describe("the workflow entry points", () => {
 		const built = workflowsOf({ db: scratch.db, log: fakeLog(), now: () => new Date(START), ports: {}, runtime }, () => {
 			throw new Error("no model call while building");
 		});
-		expect(built.kinds.map((kind) => kind.name)).toEqual(["reading", "part"]);
+		expect(built.kinds.map((kind) => kind.name)).toEqual(["reading", "weight", "trend", "part"]);
 		scratch.remove();
 	});
 

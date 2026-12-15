@@ -3,9 +3,13 @@
  * model step needs no Claude sign-in. The runtime exists only after the workflows are built, so it is read on use. A reply
  * goes out through the port the Telegram intake fills in, and is recorded under the task that sent it.
  */
+import type { JsonSchema } from "@earendil-works/pi-schema";
 import type { DatabaseSync } from "node:sqlite";
+import type { BuiltContext } from "../context/builder.ts";
 import type { Kind, Runtime, TaskRef } from "../core/runtime/types.ts";
-import type { GatewayOptions } from "../models/gateway.ts";
+import type { AppLog } from "../log/app-log.ts";
+import { type GatewayOptions, runStep } from "../models/gateway.ts";
+import { hasTaskSummary, saveTaskSummary } from "../store/memory.ts";
 import { recordMessage } from "../store/origins.ts";
 import { createTask } from "../store/tasks.ts";
 
@@ -18,10 +22,19 @@ export interface Ports {
 
 export interface WorkflowDeps {
 	db: DatabaseSync;
+	log: AppLog;
 	gateway: () => GatewayOptions;
 	now: () => Date;
 	ports: Ports;
 	runtime: () => Runtime;
+}
+
+/** The task kinds the intake starts: the reading, and the ones a part of a reading becomes. */
+export interface Kinds {
+	reading: Kind;
+	weight: Kind;
+	trend: Kind;
+	part: Kind;
 }
 
 /** A message in a chat, by its chat and message IDs. */
@@ -67,3 +80,30 @@ export async function startTask(deps: WorkflowDeps, kind: Kind, input: unknown, 
 	}
 	return task;
 }
+
+/**
+ * One model step on the local model, with the context built for it. Undefined when the gateway did not give a value (it was
+ * refused or failed, and its record says why). The gateway checks the output against the schema before it returns it.
+ */
+export async function localStep(deps: WorkflowDeps, task: TaskRef, step: string, built: BuiltContext, schema: JsonSchema): Promise<unknown> {
+	const outcome = await runStep(deps.gateway(), {
+		kind: "local",
+		klass: "answer",
+		task: String(task),
+		step,
+		items: built.items,
+		schema,
+		manifest: built.manifest,
+	});
+	return outcome.status === "done" ? outcome.value : undefined;
+}
+
+/**
+ * A task's close: its summary goes to memory, labelled private (the weight and the trend are yours). Written once: a close that
+ * runs again after a crash leaves the first summary as it is.
+ */
+export function summarize(deps: WorkflowDeps, task: TaskRef, body: string): void {
+	if (hasTaskSummary(deps.db, String(task))) return;
+	saveTaskSummary(deps.db, { task: String(task), body, label: "private", at: deps.now().toISOString() });
+}
+
