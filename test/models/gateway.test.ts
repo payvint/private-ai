@@ -306,6 +306,18 @@ describe("the model gateway", () => {
 		expect((await runStep(plain.options, step({ kind: "local", items: [publicItem] }))).status).toBe("done");
 	});
 
+	it("passes the step's task to the lane runner, so a queued wait can name the task that waits", async () => {
+		const owners: Array<string | undefined> = [];
+		const { options } = build({
+			inLane: async <T>(_lane: Lane, _klass: Klass, work: () => Promise<T>, _nightly: boolean, owner?: string) => {
+				owners.push(owner);
+				return work();
+			},
+		});
+		await runStep(options, { ...step({ kind: "local", items: [publicItem] }), task: "42" });
+		expect(owners).toEqual(["42"]);
+	});
+
 	it("throws for a kind that is not in the table", async () => {
 		const { options } = build();
 		await expect(runStep(options, step({ kind: "nope", items: [publicItem] }))).rejects.toThrow("no model table row named nope");

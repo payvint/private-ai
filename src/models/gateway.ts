@@ -17,7 +17,7 @@ import type { ClaudeEntry, Table, TableEntry } from "./table.ts";
 import type { Outcome, StepRequest, Tokens } from "./types.ts";
 
 /** Runs work in a lane. Production passes the lanes (core/lanes.ts); without one, the work runs at once. */
-export type LaneRunner = <T>(lane: Lane, klass: Klass, work: () => Promise<T>, nightly: boolean) => Promise<T>;
+export type LaneRunner = <T>(lane: Lane, klass: Klass, work: () => Promise<T>, nightly: boolean, owner?: string) => Promise<T>;
 
 export interface GatewayOptions {
 	db: DatabaseSync;
@@ -168,6 +168,7 @@ async function attemptOf(options: GatewayOptions, step: StepRequest, entry: Tabl
 			step.klass,
 			() => (entry.side === "mac" ? localAttempt(options, step) : claudeInSlot(options, step, entry)),
 			nightly,
+			step.task,
 		);
 	} catch (error) {
 		options.log.write({ level: "error", component: "gateway", task: step.task, step: step.step, code: "call.threw", error });

@@ -136,3 +136,45 @@ describe("the two lanes", () => {
 		expect(await lanes.run("local", "answer", async () => "ok")).toBe("ok");
 	});
 });
+
+describe("what the lanes report about each job", () => {
+	it("a queued step reports its task and when it was queued, until it starts", async () => {
+		let clock = 1000;
+		const lanes = new Lanes({ local: 1, claude: 1 }, () => clock);
+		const started: string[] = [];
+		const first = holdable(started, "first");
+		const second = holdable(started, "second");
+		const running = lanes.run("local", "answer", first.work);
+		const waiting = lanes.run("local", "answer", second.work, false, "7");
+		await settle();
+		expect(lanes.queuedSince("7")).toBe(1000);
+		expect(lanes.queuedSince("8")).toBeUndefined();
+		clock = 5000;
+		first.release();
+		await running;
+		await settle();
+		expect(lanes.queuedSince("7")).toBeUndefined();
+		second.release();
+		await waiting;
+	});
+
+	it("calls the start hook for an owned step when it starts, before its work, and not for one with no owner", async () => {
+		const order: string[] = [];
+		const lanes = new Lanes({ local: 1, claude: 1 }, () => 0, (owner) => order.push(`hook ${owner}`));
+		await lanes.run("local", "answer", async () => {
+			order.push("work");
+		}, false, "7");
+		await lanes.run("local", "answer", async () => {
+			order.push("unowned");
+		});
+		expect(order).toEqual(["hook 7", "work", "unowned"]);
+	});
+
+	it("reports exclusive mode", () => {
+		const lanes = new Lanes({ local: 1, claude: 1 });
+		expect(lanes.isExclusive()).toBe(false);
+		lanes.setExclusive(true);
+		expect(lanes.isExclusive()).toBe(true);
+	});
+});
+

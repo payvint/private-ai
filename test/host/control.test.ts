@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isPaused, pauseFlag, setPaused } from "../../src/host/control.ts";
+import { isNight, isPaused, nightFlag, pauseFlag, setNight, setPaused } from "../../src/host/control.ts";
 
 let live: string;
 
@@ -28,3 +28,28 @@ describe("pause and resume", () => {
 		expect(() => setPaused(live, false)).not.toThrow();
 	});
 });
+
+describe("the night flag", () => {
+	it("is on while its flag file exists, and a restart keeps it", () => {
+		expect(isNight(live)).toBe(false);
+		setNight(live, true);
+		expect(isNight(live)).toBe(true);
+		expect(readFileSync(nightFlag(live), "utf8")).toBe("night\n");
+		expect(isNight(live)).toBe(true);
+		setNight(live, false);
+		expect(isNight(live)).toBe(false);
+	});
+
+	it("is separate from the pause flag", () => {
+		setNight(live, true);
+		expect(isPaused(live)).toBe(false);
+		setPaused(live, true);
+		setNight(live, false);
+		expect(isPaused(live)).toBe(true);
+	});
+
+	it("turns off without error when it is not on", () => {
+		expect(() => setNight(live, false)).not.toThrow();
+	});
+});
+

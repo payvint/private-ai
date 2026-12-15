@@ -2,6 +2,7 @@
  * Sends the questions that no Telegram message carries yet (architecture, section 4). A question is a reply to the message its
  * task read or started from, when it has one. A failed send is left for the next sweep, since the question stays unsent.
  */
+import { startTicker, type Ticker } from "../core/ticker.ts";
 import { errorCode } from "../channels/telegram/api.ts";
 import { pairedChat, readSettings } from "../channels/telegram/pairing.ts";
 import { sendQuestion, type Routes } from "../channels/telegram/route.ts";
@@ -33,42 +34,14 @@ export interface SweepOptions {
 	everyMs: number;
 }
 
-export interface Sweeper {
-	pause(): void;
-	resume(): void;
-	stop(): Promise<void>;
-}
-
 /**
  * Runs the sweep on an interval, one sweep at a time, and none while paused. A failed sweep is logged; the next tick tries
  * again, since the question it failed on is still unsent. `stop` waits for the sweep in flight.
  */
-export function startSweeper(options: SweepOptions): Sweeper {
-	let paused = false;
-	let busy: Promise<void> | undefined;
-	const sweep = (): void => {
-		if (paused || busy !== undefined) return;
-		busy = sweepPaired(options.routes, options.settingsPath)
-			.then(() => undefined)
-			.catch((error: unknown) => {
-				options.log.write({ level: "warn", component: "intake", code: errorCode(error) });
-			})
-			.finally(() => {
-				busy = undefined;
-			});
-	};
-	const timer = setInterval(sweep, options.everyMs);
-	timer.unref();
-	return {
-		pause: () => {
-			paused = true;
-		},
-		resume: () => {
-			paused = false;
-		},
-		stop: async () => {
-			clearInterval(timer);
-			await busy;
-		},
-	};
+export function startSweeper(options: SweepOptions): Ticker {
+	return startTicker({
+		everyMs: options.everyMs,
+		tick: () => sweepPaired(options.routes, options.settingsPath),
+		onError: (error) => options.log.write({ level: "warn", component: "intake", code: errorCode(error) }),
+	});
 }

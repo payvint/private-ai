@@ -157,6 +157,16 @@ CREATE TABLE lesson_candidates (
   at TEXT NOT NULL
 ) STRICT;
 `,
+`
+-- Notes sent while a task works (ticket 14). Each note is recorded before it is sent, so none is sent twice.
+CREATE TABLE notes (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  kind TEXT NOT NULL CHECK (kind IN ('working', 'blocked', 'resumed', 'outside')),
+  body TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+`,
 ];
 
 /**

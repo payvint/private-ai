@@ -15,6 +15,10 @@ interface Job {
 	klass: Klass;
 	nightly: boolean;
 	seq: number;
+	/** The task whose step this is, when the step came from a task (the notes say which task waits). */
+	owner: string | undefined;
+	/** When the job was queued, in milliseconds on the lanes' clock. */
+	queuedAt: number;
 	start: () => void;
 }
 
@@ -25,20 +29,42 @@ export class Lanes {
 	private readonly limits: LaneLimits;
 	private seq = 0;
 	private exclusive = false;
+	private readonly now: () => number;
+	private readonly onStart: ((owner: string) => void) | undefined;
 
-	constructor(limits: LaneLimits) {
+	/** `onStart` is called when a step of an owner starts in its lane, before the step's work runs. */
+	constructor(limits: LaneLimits, now: () => number = Date.now, onStart?: (owner: string) => void) {
 		this.limits = limits;
+		this.now = now;
+		this.onStart = onStart;
 	}
 
-	run<T>(lane: Lane, klass: Klass, work: () => Promise<T>, nightly = false): Promise<T> {
+	run<T>(lane: Lane, klass: Klass, work: () => Promise<T>, nightly = false, owner?: string): Promise<T> {
 		return new Promise<T>((resolve, reject) => {
 			const start = (): void => {
 				this.running[lane]++;
+				if (owner !== undefined) this.onStart?.(owner);
 				void this.execute(lane, work, resolve, reject);
 			};
-			this.waiting[lane].push({ klass, nightly, seq: this.seq++, start });
+			this.waiting[lane].push({ klass, nightly, seq: this.seq++, owner, queuedAt: this.now(), start });
 			this.pump();
 		});
+	}
+
+	/** Whether exclusive mode is on: the nightly run holds the lanes for its own jobs. */
+	isExclusive(): boolean {
+		return this.exclusive;
+	}
+
+	/** When the task's step was queued, if it waits in a lane now (milliseconds on the lanes' clock). */
+	queuedSince(owner: string): number | undefined {
+		let since: number | undefined;
+		for (const lane of LANES) {
+			for (const job of this.waiting[lane]) {
+				if (job.owner === owner && (since === undefined || job.queuedAt < since)) since = job.queuedAt;
+			}
+		}
+		return since;
 	}
 
 	/** Turns exclusive mode on or off. It changes only what starts next, never a step that runs. */

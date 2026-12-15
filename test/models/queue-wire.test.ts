@@ -39,6 +39,20 @@ describe("the production lanes and queue", () => {
 		expect(await step).toBe("step");
 	});
 
+	it("passes the owning task through to the lanes, so they can say which task waits", async () => {
+		const clock = 500;
+		const lanes = new Lanes({ local: 1, claude: 1 }, () => clock);
+		const wired = gatewayInLanes({ tag: "gateway" } as unknown as Parameters<typeof gatewayInLanes>[0], lanes);
+		let release: () => void = () => undefined;
+		const running = lanes.run("local", "answer", () => new Promise<void>((resolve) => { release = resolve; }));
+		const step = wired.inLane("local", "answer", async () => "step", false, "9");
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(lanes.queuedSince("9")).toBe(500);
+		release();
+		await running;
+		expect(await step).toBe("step");
+	});
+
 	it("starts the queue on the configured port, in front of the same lanes", async () => {
 		const lanes = productionLanes();
 		const queue = await startProductionQueue(lanes);

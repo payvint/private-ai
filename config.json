@@ -21,6 +21,7 @@
 		"tasks": "tasks.db",
 		"settings": "settings.json",
 		"paused": "paused",
+		"night": "night",
 		"adopted": "adopted.json"
 	},
 	"network": {
@@ -221,5 +222,14 @@
 	},
 	"reply": {
 		"attempts": 2
+	},
+	"notes": {
+		"intervalMinutes": 10,
+		"blockedAfterSeconds": 60,
+		"sweepMs": 5000,
+		"workingText": "Still working ({minutes} min).",
+		"blockedText": "Blocked by another task. I'll get back to you when it ends.",
+		"blockedNightText": "Blocked by the nightly run. I'll get back to you when it ends.",
+		"resumedText": "Working on your task now."
 	}
 }
