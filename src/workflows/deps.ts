@@ -16,8 +16,12 @@ import { createTask } from "../store/tasks.ts";
 /** Sends a text as a reply to a message, and returns the new message's ID. */
 export type Notifier = (chatId: number, text: string, replyTo: number) => Promise<number>;
 
+/** Sets the reaction a bot shows on a message. A new reaction replaces the last one. */
+export type Reactor = (chatId: number, messageId: number, emoji: string) => Promise<void>;
+
 export interface Ports {
 	notify?: Notifier;
+	react?: Reactor;
 }
 
 export interface WorkflowDeps {
@@ -29,12 +33,10 @@ export interface WorkflowDeps {
 	runtime: () => Runtime;
 }
 
-/** The task kinds the intake starts: the reading, and the ones a part of a reading becomes. */
+/** The task kinds the intake starts: the reading, and the trend answer. */
 export interface Kinds {
 	reading: Kind;
-	weight: Kind;
 	trend: Kind;
-	part: Kind;
 }
 
 /** A message in a chat, by its chat and message IDs. */
@@ -58,6 +60,15 @@ export async function say(deps: WorkflowDeps, task: TaskRef, message: Message, t
 	if (notify === undefined) throw new Error("no channel is connected to reply on");
 	const sent = await notify(message.chatId, text, message.messageId);
 	recordMessage(deps.db, { chatId: message.chatId, messageId: sent, task: String(task), role: "reply", at: deps.now().toISOString() });
+}
+
+/** Marks a message with a reaction. A reaction that fails is logged, and the task goes on without it. */
+export async function mark(deps: WorkflowDeps, message: Message, emoji: string): Promise<void> {
+	try {
+		await deps.ports.react?.(message.chatId, message.messageId, emoji);
+	} catch {
+		deps.log.write({ level: "warn", component: "telegram", code: "telegram.reaction" });
+	}
 }
 
 /**
@@ -85,7 +96,14 @@ export async function startTask(deps: WorkflowDeps, kind: Kind, input: unknown, 
  * One model step on the local model, with the context built for it. Undefined when the gateway did not give a value (it was
  * refused or failed, and its record says why). The gateway checks the output against the schema before it returns it.
  */
-export async function localStep(deps: WorkflowDeps, task: TaskRef, step: string, built: BuiltContext, schema: JsonSchema): Promise<unknown> {
+export async function localStep(
+	deps: WorkflowDeps,
+	task: TaskRef,
+	step: string,
+	built: BuiltContext,
+	schema: JsonSchema,
+	temperature?: number,
+): Promise<unknown> {
 	const outcome = await runStep(deps.gateway(), {
 		kind: "local",
 		klass: "answer",
@@ -94,6 +112,7 @@ export async function localStep(deps: WorkflowDeps, task: TaskRef, step: string,
 		items: built.items,
 		schema,
 		manifest: built.manifest,
+		...(temperature === undefined ? {} : { temperature }),
 	});
 	return outcome.status === "done" ? outcome.value : undefined;
 }

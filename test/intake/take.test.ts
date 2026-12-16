@@ -16,7 +16,7 @@ const NOW = Date.parse(AT);
 const MINUTE = 60_000;
 
 const kind = (name: string) => ({ name, version: 1, first: "start", phases: {} }) as unknown as Kind;
-const kinds: Kinds = { reading: kind("reading"), weight: kind("weight"), trend: kind("trend"), part: kind("part") };
+const kinds: Kinds = { reading: kind("reading"), trend: kind("trend") };
 
 /** A runtime that records what it was asked to start and answer; a refused answer is the outcome given. */
 function recordingRuntime(outcome: AnswerResult = "delivered") {

@@ -34,7 +34,8 @@ function world() {
 		queuedSince: (task) => queue.get(task),
 		exclusive: () => flags.exclusive,
 		night: () => flags.night,
-		config: CONFIG.notes,
+		// The tests were written for a blocked threshold of a minute; the production value is shorter.
+		config: { ...CONFIG.notes, blockedAfterSeconds: 60 },
 	});
 	/** Starts a task of a message, as the intake does, at the clock's time. */
 	const start = (id: string, status: LiveTask["status"] = "running") => {

@@ -18,17 +18,35 @@ export interface Sent {
 	markup: unknown;
 }
 
-/** A chat that records every message sent. Each send returns a new message ID. */
-export function fakeChat(): { sent: Sent[]; api: Api; notify: (chatId: number, text: string, replyTo: number) => Promise<number> } {
+/** A reaction a bot set on a message. */
+export interface Reaction {
+	chatId: number;
+	messageId: number;
+	emoji: string;
+}
+
+/** A chat that records every message sent and every reaction set. Each send returns a new message ID. */
+export function fakeChat(): {
+	sent: Sent[];
+	reactions: Reaction[];
+	api: Api;
+	notify: (chatId: number, text: string, replyTo: number) => Promise<number>;
+	react: (chatId: number, messageId: number, emoji: string) => Promise<void>;
+} {
 	const sent: Sent[] = [];
+	const reactions: Reaction[] = [];
 	const send = async (chatId: number, text: string, options: { replyTo?: number; markup?: unknown } = {}): Promise<number> => {
 		sent.push({ chatId, text, replyTo: options.replyTo, markup: options.markup });
 		return 1000 + sent.length;
 	};
 	return {
 		sent,
+		reactions,
 		api: { sendMessage: send } as unknown as Api,
 		notify: (chatId, text, replyTo) => send(chatId, text, { replyTo }),
+		react: async (chatId, messageId, emoji) => {
+			reactions.push({ chatId, messageId, emoji });
+		},
 	};
 }
 

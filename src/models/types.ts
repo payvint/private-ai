@@ -33,6 +33,8 @@ export interface StepRequest {
 	asked?: Level;
 	/** The JSON schema of the step's output, where it has one. */
 	schema?: JsonSchema;
+	/** The sampling temperature of a local step. Undefined leaves the model's default. */
+	temperature?: number;
 	/** The manifest of the context the items were built from, kept with the call record. */
 	manifest?: unknown;
 }

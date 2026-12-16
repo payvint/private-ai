@@ -1,18 +1,26 @@
 /**
  * The reading workflow (architecture, section 4; ADR 7). It reads one message: code's draft and the local model's check go
- * through the judge, and the result is split into parts, each one a task of its own, or a question with the two likeliest
- * readings as buttons. Your answer picks one, or a comment is read once more. A message the model cannot read is reported.
+ * through the judge. A split is acted on in one phase: a body weight is stored, and every other part is said in one reply. A
+ * weight is checked by the model first, since a lift or a load can read as a weight. One that is not a body weight is asked
+ * about with the other parts, or said so when it is alone. A question with two readings is asked with buttons, and your answer
+ * picks one. A message the model cannot read is reported. A message gets a reaction when it is read, and another when it is
+ * done (success) or failed.
  */
 import { CONFIG } from "../config.ts";
 import { buildContext, type Moment } from "../context/builder.ts";
 import type { Kind, Move, PhaseContext, TaskRef } from "../core/runtime/types.ts";
+import { isClearWeight } from "../intake/clear-weight.ts";
 import { type DraftWeight, isWeightTrendAsk } from "../intake/draft.ts";
 import { judge, type Overrule, type Part, type Verdict } from "../intake/judge.ts";
-import { READING, type ModelReading } from "../intake/reading-schema.ts";
+import { type CheckVerdict, type ModelReading, READING, type Unit } from "../intake/reading-schema.ts";
 import { lastReading, recordDecision } from "../store/decisions.ts";
 import type { Bound } from "./bound.ts";
-import { type Kinds, localStep, type Message, say, startTask, type WorkflowDeps } from "./deps.ts";
+import { bodyCheck } from "./body-check.ts";
+import { localStep, mark, type Message, say, startTask, type WorkflowDeps } from "./deps.ts";
+import { partText } from "./part.ts";
 import { READING_GOAL, READING_RULES } from "./prompts.ts";
+import { fill, formatKg } from "./text.ts";
+import { kgOf, storeWeight } from "./weight.ts";
 
 export interface ReadingInput extends Message {
 	text: string;
@@ -20,10 +28,18 @@ export interface ReadingInput extends Message {
 	bound?: Bound;
 }
 
-/** What a question keeps for its answer: the labels that were offered, and the reading behind each one. */
+/** What a question keeps for its answer: the labels that were offered, the reading behind each one, and whether it asks yes or no. */
 interface Pending {
 	labels: string[];
 	readings: Part[][];
+	yesNo?: boolean;
+}
+
+/** A weight part with its value and unit. The judge only lets these through. */
+type WeightPart = Part & { value: number; unit: Unit };
+
+function isWeight(part: Part): part is WeightPart {
+	return part.kind === "weight" && part.value !== undefined && part.unit !== undefined;
 }
 
 /** The text code's draft says the model should check, in the words of the context. */
@@ -53,111 +69,177 @@ async function readOnce(
 	return (await localStep(deps, task, moment === "start" ? "read" : "after", built, READING)) as ModelReading | undefined;
 }
 
-/** The kind a part becomes, and its input. A weight is a weight task; a question about the weight's trend is a trend task; any
- * other part is a part task. */
-function partTask(kinds: Omit<Kinds, "reading">, input: ReadingInput, part: Part): { kind: Kind; taskInput: unknown } {
-	const message = { chatId: input.chatId, messageId: input.messageId };
-	const bound = input.bound === undefined ? {} : { bound: input.bound };
-	if (part.kind === "weight" && part.value !== undefined && part.unit !== undefined) {
-		return { kind: kinds.weight, taskInput: { ...message, value: part.value, unit: part.unit, text: part.text, ...bound } };
-	}
-	if (part.kind === "question or request" && isWeightTrendAsk(part.text)) {
-		return { kind: kinds.trend, taskInput: { ...message, text: part.text, ...bound } };
-	}
-	return { kind: kinds.part, taskInput: { ...message, part, ...bound } };
+/** A trend question's input: its own words, with the message's bound. */
+function trendInput(input: ReadingInput, part: Part): unknown {
+	return {
+		chatId: input.chatId,
+		messageId: input.messageId,
+		text: part.text,
+		...(input.bound === undefined ? {} : { bound: input.bound }),
+	};
 }
 
-/** Starts one task per part, each one replying to the message the parts came from. */
-async function startParts(deps: WorkflowDeps, kinds: Omit<Kinds, "reading">, input: ReadingInput, parts: readonly Part[]): Promise<void> {
-	for (const part of parts) {
-		const { kind, taskInput } = partTask(kinds, input, part);
-		await startTask(deps, kind, taskInput, { message: input, role: "origin" });
-	}
-}
-
-/** Records one reading decision, and each overrule, so the reading can be checked later. */
+/** Logs one reading decision, and each overrule, so the reading can be checked later. */
 function logDecision(deps: WorkflowDeps, task: TaskRef, detail: unknown, overrules: readonly Overrule[] = []): void {
 	const at = deps.now().toISOString();
 	recordDecision(deps.db, { kind: "reading", task: String(task), detail, at });
 	for (const overrule of overrules) recordDecision(deps.db, { kind: "overrule", task: String(task), detail: overrule, at });
 }
 
-/**
- * Acts on the judge's verdict: starts the parts, or asks. `mayAsk` is false after a comment: a comment that is still unclear
- * ends the reading, since a second question would be a loop.
- */
-async function decide(
-	deps: WorkflowDeps,
-	kinds: Omit<Kinds, "reading">,
-	task: TaskRef,
-	input: ReadingInput,
-	model: ModelReading,
-	mayAsk: boolean,
-): Promise<Move> {
-	const verdict: Verdict = judge(input.drafts, model, CONFIG.intake.choices);
-	if (verdict.status === "split") {
-		logDecision(deps, task, { status: "split", parts: verdict.parts }, verdict.overrules);
-		await startParts(deps, kinds, input, verdict.parts);
-		return { move: "finish", result: "split" };
-	}
-	if (verdict.status === "ask" && mayAsk) {
-		const pending: Pending = { labels: verdict.labels, readings: verdict.readings };
-		logDecision(deps, task, { status: "ask", ...pending });
-		const deadline = deps.now().getTime() + CONFIG.intake.answerMinutes * 60_000;
-		return { move: "ask", question: CONFIG.intake.unsureText, deadline, to: "after", choices: verdict.labels };
-	}
-	const reason = verdict.status === "failed" ? verdict.reason : "still unsure after a comment";
-	logDecision(deps, task, { status: "failed", reason });
-	const text = verdict.status === "failed" ? CONFIG.intake.readFailedText : CONFIG.intake.stillUnsureText;
+/** Says why a message failed, and marks the message as failed. */
+async function failWith(deps: WorkflowDeps, task: TaskRef, input: ReadingInput, text: string): Promise<Move> {
 	await say(deps, task, input, text);
+	await mark(deps, input, CONFIG.telegram.reactions.failure);
 	return { move: "finish", result: "failed" };
 }
 
+/** A question: its readings are the buttons, and the question waits for an answer up to the deadline. */
+function askMove(deps: WorkflowDeps, labels: string[], question = CONFIG.intake.unsureText): Move {
+	const deadline = deps.now().getTime() + CONFIG.intake.answerMinutes * 60_000;
+	return { move: "ask", question, deadline, to: "after", choices: labels };
+}
+
+/**
+ * Acts on the parts of a reading in one phase. A body weight is stored before the reply goes out. A trend question starts its own
+ * answer, which replies on its own. Every other part is said in one reply, one line each.
+ */
+async function actOn(deps: WorkflowDeps, trend: Kind, task: TaskRef, input: ReadingInput, parts: readonly Part[]): Promise<Move> {
+	const lines: string[] = [];
+	for (const part of parts) {
+		if (isWeight(part)) {
+			const kg = storeWeight(deps, task, part.value, part.unit);
+			lines.push(fill(CONFIG.weight.storedLine, { kg }));
+		} else if (part.kind === "question or request" && isWeightTrendAsk(part.text)) {
+			await startTask(deps, trend, trendInput(input, part), { message: input, role: "origin" });
+		} else {
+			lines.push(partText(part));
+		}
+	}
+	const unique = [...new Set(lines)];
+	if (unique.length > 0) {
+		await say(deps, task, input, unique.join("\n"));
+		await mark(deps, input, CONFIG.telegram.reactions.success);
+	}
+	return { move: "finish", result: "split" };
+}
+
+/**
+ * A weight that is not clear, or that the check did not call a body weight, is asked about. Each reading keeps the other parts, so
+ * a choice never drops them: one logs the weight with them, the other logs them without it. A typed yes or no picks the same way.
+ */
+function askWeight(deps: WorkflowDeps, task: TaskRef, weight: WeightPart, parts: readonly Part[], verdict: CheckVerdict, overrules: readonly Overrule[]): Move {
+	const rest = parts.filter((part) => part !== weight);
+	const labels = [fill(CONFIG.weight.askWeightLabel, { kg: formatKg(kgOf(weight.value, weight.unit)) }), CONFIG.weight.askOtherLabel];
+	const pending: Pending = { labels, readings: [[weight, ...rest], rest], yesNo: true };
+	logDecision(deps, task, { status: "ask", verdict, ...pending }, overrules);
+	return askMove(deps, labels, CONFIG.weight.askText);
+}
+
+/** The weight is not logged, and the reply says so. Used when the person chooses "not a weight" for a weight alone. */
+async function notLogged(deps: WorkflowDeps, task: TaskRef, input: ReadingInput): Promise<Move> {
+	await say(deps, task, input, CONFIG.weight.notBodyWeightText);
+	await mark(deps, input, CONFIG.telegram.reactions.success);
+	return { move: "finish", result: "not body weight" };
+}
+
+/**
+ * A split: a first reading checks any weight before it is stored. A weight is stored only when the code rule says it is clear and
+ * the check says it is the person's own body weight. A comment's reading is never stored as a weight: a weight in it is asked about.
+ */
+async function splitMove(
+	deps: WorkflowDeps,
+	trend: Kind,
+	task: TaskRef,
+	input: ReadingInput,
+	parts: readonly Part[],
+	overrules: readonly Overrule[],
+	checked: boolean,
+): Promise<Move> {
+	const weight = parts.find(isWeight);
+	if (!checked && weight !== undefined) return askWeight(deps, task, weight, parts, "unsure", overrules);
+	if (checked && weight !== undefined) {
+		const verdict = await bodyCheck(deps, task, input, weight.value, weight.unit);
+		if (verdict === undefined) {
+			logDecision(deps, task, { status: "failed", reason: "the body check gave no answer" });
+			return failWith(deps, task, input, CONFIG.intake.readFailedText);
+		}
+		const clear = isClearWeight(input.text, input.drafts, CONFIG.weight.clearWords);
+		if (!clear || verdict !== "body") return askWeight(deps, task, weight, parts, verdict, overrules);
+	}
+	logDecision(deps, task, { status: "split", parts }, overrules);
+	return actOn(deps, trend, task, input, parts);
+}
+
+/** Acts on the judge's verdict. `checked` is true on a first reading. After a comment it is false: the comment is the answer. */
+async function decide(deps: WorkflowDeps, trend: Kind, task: TaskRef, input: ReadingInput, model: ModelReading, checked: boolean): Promise<Move> {
+	const verdict: Verdict = judge(input.drafts, model, CONFIG.intake.choices);
+	if (verdict.status === "split") return splitMove(deps, trend, task, input, verdict.parts, verdict.overrules, checked);
+	if (verdict.status === "ask" && checked) {
+		const pending: Pending = { labels: verdict.labels, readings: verdict.readings };
+		logDecision(deps, task, { status: "ask", ...pending });
+		return askMove(deps, verdict.labels);
+	}
+	const reason = verdict.status === "failed" ? verdict.reason : "still unsure after a comment";
+	logDecision(deps, task, { status: "failed", reason });
+	return failWith(deps, task, input, verdict.status === "failed" ? CONFIG.intake.readFailedText : CONFIG.intake.stillUnsureText);
+}
+
 /** The first phase: code's draft and the model's check, judged. */
-async function readPhase(deps: WorkflowDeps, kinds: Omit<Kinds, "reading">, context: PhaseContext): Promise<Move> {
+async function readPhase(deps: WorkflowDeps, trend: Kind, context: PhaseContext): Promise<Move> {
 	const input = context.input as ReadingInput;
 	const model = await readOnce(deps, context.task, input, "start");
 	if (model === undefined) {
 		logDecision(deps, context.task, { status: "failed", reason: "the model gave no reading" });
-		await say(deps, context.task, input, CONFIG.intake.readFailedText);
-		return { move: "finish", result: "failed" };
+		return failWith(deps, context.task, input, CONFIG.intake.readFailedText);
 	}
-	return decide(deps, kinds, context.task, input, model, true);
+	return decide(deps, trend, context.task, input, model, true);
 }
 
-/** The phase after a question: a button picks its reading; a comment is read once more, as the answer. */
-async function afterPhase(deps: WorkflowDeps, kinds: Omit<Kinds, "reading">, context: PhaseContext): Promise<Move> {
+/**
+ * The reading a typed answer picks: the label of a button, or for a weight question "yes" and "no". Undefined for a comment, which
+ * is read again.
+ */
+function choiceIndex(answer: string, pending: Pending | undefined): number | undefined {
+	const exact = pending?.labels?.indexOf(answer) ?? -1;
+	if (exact >= 0) return exact;
+	if (pending?.yesNo !== true) return undefined;
+	const word = answer.trim().toLowerCase().replace(/[.!?]+$/, "");
+	if (CONFIG.weight.answerYes.includes(word)) return 0;
+	if (CONFIG.weight.answerNo.includes(word)) return 1;
+	return undefined;
+}
+
+/** The phase after a question: a button or a typed yes or no picks its reading; a comment is read once more, as the answer. */
+async function afterPhase(deps: WorkflowDeps, trend: Kind, context: PhaseContext): Promise<Move> {
 	const input = context.input as ReadingInput;
 	if (context.answer === undefined) {
 		logDecision(deps, context.task, { status: "expired" });
-		await say(deps, context.task, input, CONFIG.intake.expiredText);
-		return { move: "finish", result: "expired" };
+		return failWith(deps, context.task, input, CONFIG.intake.expiredText);
 	}
-	const pending = lastReading(deps.db, String(context.task)) as { labels?: string[]; readings?: Part[][] } | undefined;
-	const index = pending?.labels?.indexOf(context.answer) ?? -1;
-	const parts = pending?.readings?.[index];
-	if (parts !== undefined && index >= 0) {
+	const pending = lastReading(deps.db, String(context.task)) as Pending | undefined;
+	const index = choiceIndex(context.answer, pending);
+	const parts = index === undefined ? undefined : pending?.readings?.[index];
+	if (parts !== undefined && index !== undefined) {
 		logDecision(deps, context.task, { status: "chosen", label: context.answer });
-		await startParts(deps, kinds, input, parts);
-		return { move: "finish", result: "chosen" };
+		if (parts.length === 0) return notLogged(deps, context.task, input);
+		return actOn(deps, trend, context.task, input, parts);
 	}
 	const model = await readOnce(deps, context.task, input, "resume", { text: CONFIG.intake.unsureText, answer: context.answer });
 	if (model === undefined) {
 		logDecision(deps, context.task, { status: "failed", reason: "the model gave no reading for the comment" });
-		await say(deps, context.task, input, CONFIG.intake.readFailedText);
-		return { move: "finish", result: "failed" };
+		return failWith(deps, context.task, input, CONFIG.intake.readFailedText);
 	}
-	return decide(deps, kinds, context.task, input, model, false);
+	return decide(deps, trend, context.task, input, model, false);
 }
 
-export function readingKind(deps: WorkflowDeps, kinds: Omit<Kinds, "reading">): Kind {
+export function readingKind(deps: WorkflowDeps, trend: Kind): Kind {
 	return {
 		name: "reading",
 		version: 1,
 		first: "read",
 		phases: {
-			read: (context) => readPhase(deps, kinds, context),
-			after: (context) => afterPhase(deps, kinds, context),
+			read: (context) => readPhase(deps, trend, context),
+			after: (context) => afterPhase(deps, trend, context),
 		},
 	};
 }

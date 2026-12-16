@@ -8,7 +8,7 @@ import { recordDecision } from "../store/decisions.ts";
 import { recentTaskOfKind, tasksOfMessage } from "../store/origins.ts";
 import { sentOpenSince } from "../store/questions.ts";
 import type { Bound } from "../workflows/bound.ts";
-import { type Kinds, say, startTask, type WorkflowDeps } from "../workflows/deps.ts";
+import { type Kinds, mark, say, startTask, type WorkflowDeps } from "../workflows/deps.ts";
 import type { ReadingInput } from "../workflows/reading.ts";
 import type { TrendInput } from "../workflows/trend.ts";
 import { bind, type Binding, type BindingFacts } from "./binding.ts";
@@ -44,12 +44,14 @@ function taskOf(binding: Binding): string | undefined {
 /** Starts a reading of a message: code's draft goes with it, and the reading's question replies to the message. */
 async function read(deps: WorkflowDeps, reading: Kind, message: Inbound, text: string, bound: Bound): Promise<void> {
 	const input: ReadingInput = { chatId: message.chatId, messageId: message.messageId, text, drafts: draftOf(text), bound };
+	await mark(deps, message, CONFIG.telegram.reactions.reading);
 	await startTask(deps, reading, input, { message, role: "ask" });
 }
 
 /** `/trend`, a command, starts the trend workflow directly: the command already says what you want. */
 async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
 	const input: TrendInput = { chatId: message.chatId, messageId: message.messageId, text, bound: { rule: "command", command: "trend" } };
+	await mark(deps, message, CONFIG.telegram.reactions.reading);
 	await startTask(deps, kind, input, { message, role: "origin" });
 }
 
@@ -58,15 +60,18 @@ async function answer(deps: WorkflowDeps, message: Inbound, task: string, questi
 	const outcome = await deps.runtime().answer(Number(task), question, text);
 	if (outcome === "delivered") {
 		await say(deps, Number(task), message, CONFIG.telegram.noteText);
+		await mark(deps, message, CONFIG.telegram.reactions.success);
 		return;
 	}
 	await deps.ports.notify?.(message.chatId, CONFIG.telegram.noAnswerText, message.messageId);
+	await mark(deps, message, CONFIG.telegram.reactions.failure);
 }
 
 /** Binds one message and acts on the binding. A message with no text cannot be read yet, so it is said so. */
 export async function take(deps: WorkflowDeps, kinds: Kinds, message: Inbound): Promise<void> {
 	if (message.text === undefined) {
 		await deps.ports.notify?.(message.chatId, CONFIG.intake.unreadableText, message.messageId);
+		await mark(deps, message, CONFIG.telegram.reactions.failure);
 		return;
 	}
 	const binding = bind(factsOf(deps, message));
@@ -82,6 +87,7 @@ export async function take(deps: WorkflowDeps, kinds: Kinds, message: Inbound): 
 			return answer(deps, message, binding.task, binding.question, text);
 		case "several":
 			await deps.ports.notify?.(message.chatId, CONFIG.intake.ambiguousText, message.messageId);
+			await mark(deps, message, CONFIG.telegram.reactions.failure);
 			return;
 		case "reply":
 		case "recent":

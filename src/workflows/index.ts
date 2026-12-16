@@ -9,10 +9,8 @@ import type { GatewayOptions, LaneRunner } from "../models/gateway.ts";
 import type { Inbound } from "../intake/take.ts";
 import { take } from "../intake/take.ts";
 import type { Kinds, Ports, WorkflowDeps } from "./deps.ts";
-import { partKind } from "./part.ts";
 import { readingKind } from "./reading.ts";
 import { trendKind } from "./trend.ts";
-import { weightKind } from "./weight.ts";
 
 export interface Workflows {
 	kinds: readonly Kind[];
@@ -33,13 +31,11 @@ export interface WorkflowHost {
 /** Builds the workflows over a host, with the gateway the given function returns. */
 export function workflowsOf(host: WorkflowHost, gateway: () => GatewayOptions): Workflows {
 	const deps: WorkflowDeps = { db: host.db, log: host.log, gateway, now: host.now, ports: host.ports, runtime: host.runtime };
-	const weight = weightKind(deps);
 	const trend = trendKind(deps);
-	const part = partKind(deps);
-	const reading = readingKind(deps, { weight, trend, part });
-	const kinds: Kinds = { reading, weight, trend, part };
+	const reading = readingKind(deps, trend);
+	const kinds: Kinds = { reading, trend };
 	return {
-		kinds: [reading, weight, trend, part],
+		kinds: [reading, trend],
 		take: (message) => take(deps, kinds, message),
 	};
 }

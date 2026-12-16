@@ -8,7 +8,7 @@ import type { Inbound } from "../../src/intake/take.ts";
 import { questionLog } from "../../src/store/questions.ts";
 import { workflowsOf, type Workflows } from "../../src/workflows/index.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
-import { type Sent, fakeChat, fakeClock, gatewayFor, localModel } from "./fakes.ts";
+import { type Reaction, type Sent, fakeChat, fakeClock, gatewayFor, localModel } from "./fakes.ts";
 
 export { waitFor };
 
@@ -16,7 +16,10 @@ export const START = Date.UTC(2026, 11, 15, 8, 0, 0);
 
 export interface Harness {
 	db: DatabaseSync;
+	/** The messages the bot sent, in order. */
 	sent: Sent[];
+	/** The reactions the bot set on messages, in order. */
+	reactions: Reaction[];
 	calls: LocalChat[];
 	workflows: Workflows;
 	runtime: () => Runtime;
@@ -43,13 +46,14 @@ export async function harness(replies: Array<object | string>): Promise<Harness>
 		return open;
 	};
 	const workflows = workflowsOf(
-		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify }, runtime },
+		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime },
 		() => gatewayFor(db, model.local, () => new Date(timer.now())),
 	);
 	open = await openRuntime(new MemoryStorage(), { kinds: [...workflows.kinds], questions: questionLog(db), clock: timer.clock });
 	return {
 		db,
 		sent: chat.sent,
+		reactions: chat.reactions,
 		calls: model.calls,
 		workflows,
 		runtime: () => runtime(),

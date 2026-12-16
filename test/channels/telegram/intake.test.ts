@@ -125,6 +125,18 @@ describe("the Telegram intake", () => {
 		expect(log.events.map((event) => event.code)).toContain("telegram.start");
 	});
 
+	it("a reaction the workflows set goes out as a Telegram reaction on that message", async () => {
+		writeToken(0o600);
+		const fetch = telegramFetch([]);
+		const ctx = context();
+		const intake = await telegramIntake(ctx, folders, fetch.fetch);
+		const react = (ctx.ports as { react?: (chatId: number, messageId: number, emoji: string) => Promise<void> }).react;
+		await react?.(1, 10, "👌");
+		await intake.stop();
+		const call = fetch.seen.find((item) => item.url.endsWith("/setMessageReaction"));
+		expect(call?.body).toEqual({ chat_id: 1, message_id: 10, reaction: [{ type: "emoji", emoji: "👌" }] });
+	});
+
 	it("a refused command registration is logged, and polling goes on", async () => {
 		writeToken(0o600);
 		const fetch = telegramFetch([], true);

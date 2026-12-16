@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { messagesFor, ollamaClient } from "../../src/models/ollama.ts";
+import { messagesFor, ollamaClient, reasoningOf } from "../../src/models/ollama.ts";
 import { chatReply, type FakeOllama, serveFakeOllama } from "../fakes/ollama-native.ts";
 
 const items = [
@@ -20,6 +20,30 @@ describe("the local model client", () => {
 			{ role: "user", content: "Say ok." },
 		]);
 		expect(messagesFor([{ label: "public", part: "content", text: "hi" }])).toEqual([{ role: "user", content: "hi" }]);
+	});
+
+	it("sends the reasoning setting as think when one is configured, and nothing when none is", async () => {
+		await ollamaClient({ url: fake.url, maxTokens: 512, think: "low" })({ model: "local-model", items });
+		expect(JSON.parse(fake.requests[0]?.body ?? "{}")).toMatchObject({ think: "low" });
+		await ollamaClient({ url: fake.url, maxTokens: 512, think: false })({ model: "local-model", items });
+		expect(JSON.parse(fake.requests[1]?.body ?? "{}")).toMatchObject({ think: false });
+		await ollamaClient({ url: fake.url, maxTokens: 512 })({ model: "local-model", items });
+		expect(JSON.parse(fake.requests[2]?.body ?? "{}")).not.toHaveProperty("think");
+	});
+
+	it("sends the temperature when one is given, and leaves the model's default when none is", async () => {
+		await ollamaClient({ url: fake.url, maxTokens: 512 })({ model: "local-model", items, temperature: 0 });
+		expect(JSON.parse(fake.requests[0]?.body ?? "{}")).toMatchObject({ options: { temperature: 0 } });
+		await ollamaClient({ url: fake.url, maxTokens: 512 })({ model: "local-model", items });
+		expect(JSON.parse(fake.requests[1]?.body ?? "{}").options).not.toHaveProperty("temperature");
+	});
+
+	it("reads the reasoning setting from config: off, or a level, and refuses anything else", () => {
+		expect(reasoningOf("off")).toBe(false);
+		expect(reasoningOf("low")).toBe("low");
+		expect(reasoningOf("medium")).toBe("medium");
+		expect(reasoningOf("high")).toBe("high");
+		expect(() => reasoningOf("maximum")).toThrow("models.local.reasoningEffort must be off, low, medium or high, not maximum");
 	});
 
 	it("sends one native chat call with the schema as its format and the output limit from config", async () => {

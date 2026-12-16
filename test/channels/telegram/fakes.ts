@@ -28,6 +28,7 @@ export class FakeTelegram implements Api {
 	sent: Sent[] = [];
 	callbacks: { id: string; text: string | undefined }[] = [];
 	cleared: { chatId: number; messageId: number }[] = [];
+	reactions: { chatId: number; messageId: number; emoji: string }[] = [];
 	commands: Command[] = [];
 	files = new Map<string, FileInfo>();
 	downloads = new Map<string, Uint8Array>();
@@ -76,6 +77,10 @@ export class FakeTelegram implements Api {
 
 	async clearButtons(chatId: number, messageId: number): Promise<void> {
 		this.cleared.push({ chatId, messageId });
+	}
+
+	async setReaction(chatId: number, messageId: number, emoji: string): Promise<void> {
+		this.reactions.push({ chatId, messageId, emoji });
 	}
 
 	async setCommands(commands: readonly Command[]): Promise<void> {

@@ -10,6 +10,8 @@ export interface LocalChat {
 	model: string;
 	items: readonly Item[];
 	schema?: JsonSchema;
+	/** How much the model varies its answer. Undefined leaves the model's default. */
+	temperature?: number;
 }
 
 export interface LocalReply {
@@ -25,10 +27,22 @@ export interface LocalReply {
 
 export type LocalClient = (chat: LocalChat) => Promise<LocalReply>;
 
+/** How hard the model reasons before it answers: off, or a level the model supports (models.local.reasoningEffort). */
+export type Reasoning = false | "low" | "medium" | "high";
+
+/** The reasoning setting from config.json: "off", or a level the model supports. Anything else is a config error. */
+export function reasoningOf(value: string): Reasoning {
+	if (value === "off") return false;
+	if (value === "low" || value === "medium" || value === "high") return value;
+	throw new Error(`models.local.reasoningEffort must be off, low, medium or high, not ${value}`);
+}
+
 export interface OllamaOptions {
 	url: string;
 	/** The output limit for one reply (models.local.maxTokens in config.json). */
 	maxTokens: number;
+	/** The reasoning setting sent as ollama's `think` field. Undefined sends nothing. */
+	think?: Reasoning;
 	fetch?: typeof fetch;
 }
 
@@ -59,7 +73,8 @@ export function ollamaClient(options: OllamaOptions): LocalClient {
 			stream: false,
 			messages: messagesFor(chat.items),
 			...(chat.schema === undefined ? {} : { format: chat.schema }),
-			options: { num_predict: options.maxTokens },
+			...(options.think === undefined ? {} : { think: options.think }),
+			options: { num_predict: options.maxTokens, ...(chat.temperature === undefined ? {} : { temperature: chat.temperature }) },
 		};
 		const res = await fetchImpl(`${options.url}/api/chat`, {
 			method: "POST",

@@ -50,6 +50,7 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 		onMessage: (incoming) => context.workflows.take(incoming),
 	};
 	context.ports.notify = (chatId, text, replyTo) => api.sendMessage(chatId, text, { replyTo });
+	context.ports.react = (chatId, messageId, emoji) => api.setReaction(chatId, messageId, emoji);
 	const poller = startPoller({
 		api,
 		db: context.db,

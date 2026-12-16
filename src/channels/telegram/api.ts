@@ -38,6 +38,7 @@ export interface Api {
 	sendMessage(chatId: number, text: string, options?: { replyTo?: number; markup?: unknown }): Promise<number>;
 	answerCallback(callbackId: string, text?: string): Promise<void>;
 	clearButtons(chatId: number, messageId: number): Promise<void>;
+	setReaction(chatId: number, messageId: number, emoji: string): Promise<void>;
 	setCommands(commands: readonly Command[]): Promise<void>;
 	filePath(fileId: string): Promise<FileInfo>;
 	download(path: string, maxBytes: number): Promise<Uint8Array>;
@@ -86,6 +87,9 @@ export function telegramApi(config: ApiConfig): Api {
 		},
 		async clearButtons(chatId, messageId) {
 			await call("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } });
+		},
+		async setReaction(chatId, messageId, emoji) {
+			await call("setMessageReaction", { chat_id: chatId, message_id: messageId, reaction: [{ type: "emoji", emoji }] });
 		},
 		async setCommands(commands) {
 			await call("setMyCommands", { commands });

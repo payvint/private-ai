@@ -25,9 +25,29 @@ describe("judging the model's reading against code's draft", () => {
 		);
 		expect(verdict).toEqual({
 			status: "split",
-			parts: [{ kind: "question or request", text: "is it possible to buy tuna with 90 kg of weight for my birthday" }],
+			parts: [
+				{ kind: "question or request", text: "is it possible to buy tuna with 90 kg of weight for my birthday" },
+				{ kind: "weight", text: "90 kg", value: 90, unit: "kg" },
+			],
 			overrules: [{ code: "weight 90 kg", model: "question or request", text: "90 kg" }],
 		});
+	});
+
+	it("keeps code's weight as a weight part when the model keeps no weight, so it is asked about rather than dropped", () => {
+		const verdict = judge(
+			[draft(70, "kg", "70 kg")],
+			sure([part({ kind: "food", text: "tuna and rice" }), part({ kind: "food", text: "rice" })]),
+			2,
+		);
+		expect(verdict).toMatchObject({
+			status: "split",
+			parts: [{ kind: "food" }, { kind: "food" }, { kind: "weight", text: "70 kg", value: 70, unit: "kg" }],
+			overrules: [{ code: "weight 70 kg", model: "food" }],
+		});
+	});
+
+	it("fails when code read two weights and the model keeps none, rather than guessing", () => {
+		expect(judge([draft(70), draft(72)], sure([part({ kind: "food", text: "tuna" })]), 2)).toEqual({ status: "failed", reason: "more than one weight" });
 	});
 
 	it("logs a weight the model reads that code did not", () => {
@@ -57,8 +77,15 @@ describe("judging the model's reading against code's draft", () => {
 		expect(verdict).toEqual({ status: "failed", reason: "the model did not give two readings" });
 	});
 
-	it("fails a reading with no parts, rather than logging nothing as if it were a reading", () => {
-		expect(judge([], sure([]), 2)).toEqual({ status: "failed", reason: "no parts" });
+	it("a reading with no parts and no weight in code's draft is a request code cannot answer, so it is said so and nothing is logged", () => {
+		expect(judge([], sure([]), 2)).toEqual({ status: "split", parts: [{ kind: "question or request", text: "" }], overrules: [] });
+	});
+
+	it("a reading with no parts keeps code's weight, so the weight is asked about rather than dropped", () => {
+		expect(judge([draft(45, "kg", "45 kg")], sure([]), 2)).toMatchObject({
+			status: "split",
+			parts: [{ kind: "weight", text: "45 kg", value: 45, unit: "kg" }],
+		});
 	});
 
 	it("fails a weight with no value or unit, rather than storing a guess", () => {
@@ -128,8 +155,39 @@ describe("judging the model's reading against code's draft", () => {
 		});
 	});
 
+	it("takes the one weight code read as the value of a weight the model left without one", () => {
+		const verdict = judge([draft(70.2, "kg", "70.2 kg")], sure([part({ kind: "weight", text: "a weight", unit: "kg" })]), 2);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ kind: "weight", value: 70.2, unit: "kg" }], overrules: [] });
+	});
+
+	it("keeps one weight the model read twice, once from the draft and once from its own words, with the same value and unit", () => {
+		const verdict = judge(
+			[draft(45, "kg", "45 kg")],
+			sure([
+				part({ kind: "weight", text: "45 kg", value: 45, unit: "kg", fromDraft: true }),
+				part({ kind: "weight", text: "my wife weight is 45 kg", value: 45, unit: "kg" }),
+			]),
+			2,
+		);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ kind: "weight", value: 45, unit: "kg" }], overrules: [] });
+		if (verdict.status === "split") expect(verdict.parts).toHaveLength(1);
+	});
+
+	it("fails a weight without a value when code read more than one weight, rather than guessing which", () => {
+		const drafts = [draft(70.2, "kg", "70.2 kg"), draft(72, "kg", "72 kg")];
+		expect(judge(drafts, sure([part({ kind: "weight", text: "a weight" })]), 2)).toEqual({
+			status: "failed",
+			reason: "a weight without a value or unit",
+		});
+	});
+
+	it("fails a question when a reading has no parts, since a button for it would do nothing", () => {
+		const alternatives = [{ label: "a", parts: [part({ kind: "food", text: "2 eggs" })] }, { label: "b", parts: [] }];
+		expect(judge([], { sure: false, parts: [], alternatives }, 2)).toEqual({ status: "failed", reason: "a reading has no parts" });
+	});
+
 	it("fails a question whose alternative is a weight without a value", () => {
-		const alternatives = [{ label: "a", parts: [part({ kind: "weight", text: "x" })] }, { label: "b", parts: [] }];
+		const alternatives = [{ label: "a", parts: [part({ kind: "weight", text: "x" })] }, { label: "b", parts: [part({ kind: "food", text: "2 eggs" })] }];
 		expect(judge([], { sure: false, parts: [], alternatives }, 2)).toEqual({
 			status: "failed",
 			reason: "a weight without a value or unit",

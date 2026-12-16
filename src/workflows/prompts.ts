@@ -4,16 +4,29 @@
  */
 
 export const READING_RULES = [
-	"You read one message from the person who logs food, weight and training. Split it into parts, and give each part one kind:",
-	"weight, food, training, training plan, question or request, feedback.",
-	"A question about a number is not a log. In 'can I buy tuna with 90 kg for my birthday', the kind is question or request.",
-	"If code read a weight in the message, say in fromDraft whether you agree with it, and give the same value and unit.",
-	"Never invent a value. If the message is unclear, set sure to false, and give two readings in alternatives. Each reading has a",
-	"short label that says what it means for the person, and leaves parts empty in the top level.",
-	"Answer only with the JSON of the schema.",
-].join(" ");
+	"You label one message from a personal log for weight, food, training, plans and feedback. Return only the JSON of the schema.",
+	"1. Split the message into parts. One part is one thing: one weight, one food, one training, one plan, one feedback, or one question or request.",
+	"2. kind is exactly one of: weight, food, training, training plan, question or request, feedback.",
+	"3. A weight part needs value (a number copied from the message) and unit ('kg' or 'lb'). Do not round or convert.",
+	"4. A question or a request is question or request, and never a weight, even with a number or the word weight. 'Can I buy 90 kg of rice?', 'How is my weight trending?' and 'Tell me a joke' are question or request, so set sure to true for them.",
+	"5. A number next to an exercise or a load is not clear. 'I did a bench press 90 kg today' could be a body weight or a lift, so set sure to false for it.",
+	"6. A meal or a food is food, even with no quantity: set sure to true for it.",
+	"7. Put each part's words from the message in text. Set fromDraft to true only for a weight that code's draft also has, with the same value and unit.",
+	"8. If you are sure, set sure to true, give the parts, and leave alternatives empty.",
+	"9. If you are not sure, set sure to false, leave parts empty, and give exactly two alternatives. Each alternative has a short label and at least one part. For a weight next to an exercise, the two alternatives are the weight and the training.",
+	"10. Never invent a number that is not in the message.",
+].join("\n");
 
 export const READING_GOAL = "Return the reading: whether it is sure, its parts, or two alternatives when it is not sure.";
+
+export const BODY_CHECK_RULES = [
+	"You check one number from a personal log. Return only the JSON of the schema.",
+	"Answer body only when the message says the number is the person's own body weight: 'my weight', 'I weigh', 'I weighed', or a bare number with a unit and a day, such as '70.2 kg today'.",
+	"Answer not body when the number is the weight of anything else: a lift, a load, a set, a distance, a parcel, a price, a bag, a tent, a bike, a case, gear, or any other object.",
+	"Answer unsure when you cannot tell.",
+].join("\n");
+
+export const BODY_CHECK_GOAL = "Return verdict: body, not body or unsure, as the verdict field of the JSON.";
 
 export const REPLY_RULES = [
 	"You write one short reply to the person who logs weight, food and training, and who asks about it.",

@@ -42,31 +42,73 @@ function overrules(drafts: readonly DraftWeight[], parts: readonly ModelPart[]):
 	return [...missed, ...added];
 }
 
-/** A weight with no value or no unit cannot be stored, so the reading fails rather than storing a guess. */
+/** A weight with no value or no unit cannot be stored, so the reading fails rather than storing a guess. A reading holds one weight at most. */
 function unusable(parts: readonly ModelPart[]): string | undefined {
+	if (parts.filter((part) => part.kind === "weight").length > 1) return "more than one weight";
 	const bad = parts.find((part) => part.kind === "weight" && (part.value === undefined || part.unit === undefined));
 	return bad === undefined ? undefined : "a weight without a value or unit";
 }
 
-function split(drafts: readonly DraftWeight[], model: ModelReading): Verdict {
-	if (model.parts.length === 0) return { status: "failed", reason: "no parts" };
-	const reason = unusable(model.parts);
-	if (reason !== undefined) return { status: "failed", reason };
-	return { status: "split", parts: model.parts.map(partOf), overrules: overrules(drafts, model.parts) };
+/** The model can read one weight twice, once from code's draft and once from its own words. The same value and unit is one weight. */
+function merged(parts: ModelPart[]): ModelPart[] {
+	const seen = new Set<string>();
+	return parts.filter((part) => {
+		if (part.kind !== "weight") return true;
+		const key = `${part.value}|${part.unit}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
-function ask(model: ModelReading, choices: number): Verdict {
+/**
+ * A weight the model left without a value takes the one weight code read, when code read exactly one: the value is code's,
+ * never a guess. A weight with code's value and no unit takes code's unit. Then a weight read twice is kept once.
+ */
+function withCodesNumbers(parts: readonly ModelPart[], drafts: readonly DraftWeight[]): ModelPart[] {
+	const draft = drafts.length === 1 ? drafts[0] : undefined;
+	if (draft === undefined) return merged([...parts]);
+	return merged(parts.map((part) => {
+		if (part.kind !== "weight") return part;
+		if (part.value === undefined) return { ...part, value: draft.value, unit: part.unit ?? draft.unit };
+		if (part.unit === undefined && part.value === draft.value) return { ...part, unit: draft.unit };
+		return part;
+	}));
+}
+
+/**
+ * A weight code read that the model kept as no weight is not dropped: it becomes a weight part, so it is checked and asked about.
+ * Two such weights are not guessed at, so the reading fails. A model weight with another value still wins, as the overrule shows.
+ */
+function split(drafts: readonly DraftWeight[], model: ModelReading): Verdict {
+	const parts = withCodesNumbers(model.parts, drafts);
+	const reason = unusable(parts);
+	if (reason !== undefined) return { status: "failed", reason };
+	const hasWeight = parts.some((part) => part.kind === "weight");
+	if (!hasWeight && drafts.length > 1) return { status: "failed", reason: "more than one weight" };
+	// Nothing read and no weight in code's draft: a request code cannot answer. It is said so, and nothing is logged.
+	if (parts.length === 0 && drafts.length === 0) return { status: "split", parts: [{ kind: "question or request", text: "" }], overrules: [] };
+	if (hasWeight || drafts.length === 0) return { status: "split", parts: parts.map(partOf), overrules: overrules(drafts, parts) };
+	const [draft] = drafts;
+	const kept: Part[] = [...parts.map(partOf), { kind: "weight", text: draft?.text ?? "", value: draft?.value, unit: draft?.unit }];
+	return { status: "split", parts: kept, overrules: overrules(drafts, parts) };
+}
+
+/** Two readings to choose from. A reading with no parts cannot be chosen, so it fails the whole reading. */
+function ask(drafts: readonly DraftWeight[], model: ModelReading, choices: number): Verdict {
 	if (model.alternatives.length !== choices) return { status: "failed", reason: "the model did not give two readings" };
-	const bad = model.alternatives.map((alternative) => unusable(alternative.parts)).find((reason) => reason !== undefined);
+	const readings = model.alternatives.map((alternative) => withCodesNumbers(alternative.parts, drafts));
+	if (readings.some((parts) => parts.length === 0)) return { status: "failed", reason: "a reading has no parts" };
+	const bad = readings.map((parts) => unusable(parts)).find((reason) => reason !== undefined);
 	if (bad !== undefined) return { status: "failed", reason: bad };
 	return {
 		status: "ask",
 		labels: model.alternatives.map((alternative) => alternative.label),
-		readings: model.alternatives.map((alternative) => alternative.parts.map(partOf)),
+		readings: readings.map((parts) => parts.map(partOf)),
 	};
 }
 
 /** Decides what a message is, from code's drafts and the model's reading. `choices` is how many readings a question offers. */
 export function judge(drafts: readonly DraftWeight[], model: ModelReading, choices: number): Verdict {
-	return model.sure ? split(drafts, model) : ask(model, choices);
+	return model.sure ? split(drafts, model) : ask(drafts, model, choices);
 }

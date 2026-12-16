@@ -30,6 +30,17 @@ export const READING = obj({
 	alternatives: arr(obj({ label: str(), parts: arr(PART) })),
 });
 
+/** The verdicts of the body-weight check: the number is the person's own weight, is some other weight, or the check is not sure. */
+export const CHECK_VERDICTS = ["body", "not body", "unsure"] as const;
+export type CheckVerdict = (typeof CHECK_VERDICTS)[number];
+
+/** The model's answer to the body-weight check. */
+export const BODY_CHECK = obj({ verdict: oneOf(CHECK_VERDICTS) });
+
+export interface BodyCheck {
+	verdict: CheckVerdict;
+}
+
 export interface ModelPart {
 	kind: Kind;
 	text: string;

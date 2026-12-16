@@ -98,7 +98,7 @@ function writeRefusal(options: GatewayOptions, step: StepRequest, level: Level, 
 }
 
 async function localAttempt(options: GatewayOptions, step: StepRequest): Promise<Attempt> {
-	const reply = await options.local({ model: options.localModel, items: step.items, schema: step.schema });
+	const reply = await options.local({ model: options.localModel, items: step.items, schema: step.schema, temperature: step.temperature });
 	return {
 		provider: "ollama",
 		model: options.localModel,
