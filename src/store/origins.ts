@@ -25,8 +25,8 @@ export function recordMessage(db: DatabaseSync, link: MessageLink): void {
 	).run(link.chatId, link.messageId, link.task, link.role, link.kind ?? null, link.at);
 }
 
-/** The tasks a message belongs to, oldest first. Empty when the message belongs to none. */
-export function tasksOfMessage(db: DatabaseSync, chatId: number, messageId: number): string[] {
+/** The tasks a message belongs to, oldest first. Empty when the message belongs to none, and for a null message ID (NULL matches no row). */
+export function tasksOfMessage(db: DatabaseSync, chatId: number, messageId: number | null): string[] {
 	const rows = db
 		.prepare("SELECT task_id FROM task_messages WHERE chat_id = ? AND message_id = ? AND role <> 'ask' ORDER BY at, rowid")
 		.all(chatId, messageId);

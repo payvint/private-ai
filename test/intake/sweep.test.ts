@@ -12,6 +12,31 @@ import { fakeChat, type Sent } from "../workflows/fakes.ts";
 
 const AT = "2026-12-15T08:00:00.000Z";
 
+describe("a question answered while the sweep sends the one before it", () => {
+	it("is not counted as sent", async () => {
+		const scratch = testDatabase();
+		try {
+			const db = scratch.db;
+			const chat = fakeChat();
+			createTask(db, { id: "1", plan: {}, at: AT });
+			createTask(db, { id: "2", plan: {}, at: AT });
+			questionLog(db).asked(1, "read", "First?", AT, ["a"]);
+			questionLog(db).asked(2, "read", "Second?", AT, ["b"]);
+			const api = {
+				sendMessage: async (chatId: number, text: string, options?: { replyTo?: number; markup?: unknown }) => {
+					questionLog(db).answered(2, 2, "answered by the user", AT);
+					return chat.api.sendMessage(chatId, text, options);
+				},
+			} as unknown as Api;
+			const routes: Routes = { api, db, runtime: undefined as unknown as Runtime, settingsPath: "", photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined };
+			expect(await sweepQuestions(routes, 1)).toBe(1);
+			expect(chat.sent.map((sent) => sent.text)).toEqual(["First?"]);
+		} finally {
+			scratch.remove();
+		}
+	});
+});
+
 describe("sending the questions the tasks ask", () => {
 	let scratch: ReturnType<typeof testDatabase>;
 	let db: DatabaseSync;

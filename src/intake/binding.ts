@@ -26,9 +26,9 @@ export type Binding =
 /** The binding of a message. A reply that belongs to several tasks is not guessed at: it is reported as "several". */
 export function bind(facts: BindingFacts): Binding {
 	const replies = facts.replyTasks ?? [];
-	const [only] = replies;
-	if (replies.length === 1 && only !== undefined) return { rule: "reply", task: only };
-	if (replies.length > 1) return { rule: "several", tasks: replies };
+	const [only, second] = replies;
+	if (second !== undefined) return { rule: "several", tasks: replies };
+	if (only !== undefined) return { rule: "reply", task: only };
 	if (facts.command !== undefined) return { rule: "command", command: facts.command };
 	if (facts.recentLog !== undefined) return { rule: "recent", task: facts.recentLog };
 	if (facts.waiting !== undefined) return { rule: "answer", task: facts.waiting.task, question: facts.waiting.question };

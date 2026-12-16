@@ -8,7 +8,7 @@ const part = (overrides: Partial<ModelPart> & Pick<ModelPart, "kind" | "text">):
 const sure = (parts: ModelPart[]): ModelReading => ({ sure: true, parts, alternatives: [] });
 
 describe("judging the model's reading against code's draft", () => {
-	it("keeps code's exact values where the model agrees", () => {
+	it("returns the model's values where the model agrees with the draft", () => {
 		const verdict = judge([draft(70.2, "kg", "70.2 kg")], sure([part({ kind: "weight", text: "70.2 kg", value: 70.2, unit: "kg", fromDraft: true })]), 2);
 		expect(verdict).toEqual({
 			status: "split",
@@ -63,6 +63,66 @@ describe("judging the model's reading against code's draft", () => {
 
 	it("fails a weight with no value or unit, rather than storing a guess", () => {
 		expect(judge([], sure([part({ kind: "weight", text: "heavy" })]), 2)).toEqual({
+			status: "failed",
+			reason: "a weight without a value or unit",
+		});
+	});
+
+	it("matches a weight to the draft by value, whatever words the model used", () => {
+		const verdict = judge([draft(70, "kg", "70 kg")], sure([part({ kind: "weight", text: "seventy kilos", value: 70, unit: "kg" })]), 2);
+		expect(verdict).toMatchObject({ status: "split", overrules: [] });
+	});
+
+	it("does not match a part of another kind to the draft, even with the same value", () => {
+		const verdict = judge([draft(70, "kg", "70 kg")], sure([part({ kind: "food", text: "70 kg of rice", value: 70, unit: "kg" })]), 2);
+		expect(verdict).toMatchObject({ overrules: [{ code: "weight 70 kg", model: "food", text: "70 kg" }] });
+	});
+
+	it("logs a missed and an added weight when the model reads a different value", () => {
+		const verdict = judge([draft(70, "kg", "70 kg")], sure([part({ kind: "weight", text: "72 kg", value: 72, unit: "kg" })]), 2);
+		expect(verdict).toMatchObject({
+			overrules: [
+				{ code: "weight 70 kg", model: "weight", text: "70 kg" },
+				{ code: "no weight", model: "weight", text: "72 kg" },
+			],
+		});
+	});
+
+	it("keeps the draft when the model reads its weight beside another part", () => {
+		const verdict = judge(
+			[draft(70, "kg", "70 kg")],
+			sure([part({ kind: "weight", text: "70 kg", value: 70, unit: "kg" }), part({ kind: "food", text: "2 eggs" })]),
+			2,
+		);
+		expect(verdict).toMatchObject({ status: "split", overrules: [] });
+	});
+
+	it("names every kind the model read when it overrules code", () => {
+		const verdict = judge(
+			[draft(70, "kg", "70 kg")],
+			sure([part({ kind: "food", text: "2 eggs" }), part({ kind: "question or request", text: "is 70 kg a lot?" })]),
+			2,
+		);
+		expect(verdict).toMatchObject({ overrules: [{ code: "weight 70 kg", model: "food, question or request", text: "70 kg" }] });
+	});
+
+	it("fails a weight with a value but no unit, and one with a unit but no value", () => {
+		expect(judge([], sure([part({ kind: "weight", text: "70", value: 70 })]), 2)).toEqual({
+			status: "failed",
+			reason: "a weight without a value or unit",
+		});
+		expect(judge([], sure([part({ kind: "weight", text: "kg", unit: "kg" })]), 2)).toEqual({
+			status: "failed",
+			reason: "a weight without a value or unit",
+		});
+	});
+
+	it("fails a question when the second reading has the bad weight, not only the first", () => {
+		const alternatives = [
+			{ label: "a", parts: [part({ kind: "food", text: "2 eggs" })] },
+			{ label: "b", parts: [part({ kind: "weight", text: "x" })] },
+		];
+		expect(judge([], { sure: false, parts: [], alternatives }, 2)).toEqual({
 			status: "failed",
 			reason: "a weight without a value or unit",
 		});

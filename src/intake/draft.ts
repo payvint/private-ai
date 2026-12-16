@@ -13,28 +13,23 @@ export interface DraftWeight {
 	text: string;
 }
 
-/** The unit words code knows, mapped to the unit they stand for. */
-const UNITS: Readonly<Record<string, WeightUnit>> = {
-	kg: "kg",
-	kgs: "kg",
-	kilo: "kg",
-	kilos: "kg",
-	lb: "lb",
-	lbs: "lb",
-	pound: "lb",
-	pounds: "lb",
-};
+/** The words that mean pounds. Every other unit word the pattern matches means kilograms. */
+const POUND_WORDS = new Set(["lb", "lbs", "pound", "pounds"]);
+
+/** The unit a weight word stands for. */
+function unitOf(word: string): WeightUnit {
+	return POUND_WORDS.has(word.toLowerCase()) ? "lb" : "kg";
+}
 
 const WEIGHT = /(\d+(?:[.,]\d+)?)\s*(kgs?|kilos?|lbs?|pounds?)\b/giu;
 
-/** The weights in a message, in the order they appear. A value that is not above zero is not a weight. */
+/** The weights in a message, in the order they appear. A value that is not a finite number above zero is not a weight. */
 export function draftOf(text: string): DraftWeight[] {
 	const drafts: DraftWeight[] = [];
 	for (const match of text.matchAll(WEIGHT)) {
-		const value = Number((match[1] ?? "").replace(",", "."));
-		const unit = UNITS[(match[2] ?? "").toLowerCase()];
-		if (unit === undefined || !Number.isFinite(value) || value <= 0) continue;
-		drafts.push({ kind: "weight", value, unit, text: match[0] });
+		const value = Number(String(match[1]).replace(",", "."));
+		if (!Number.isFinite(value) || value <= 0) continue;
+		drafts.push({ kind: "weight", value, unit: unitOf(String(match[2])), text: match[0] });
 	}
 	return drafts;
 }

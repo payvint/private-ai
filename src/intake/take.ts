@@ -29,7 +29,7 @@ export function factsOf(deps: WorkflowDeps, message: Inbound): BindingFacts {
 	const open = sentOpenSince(deps.db, since);
 	const waiting = open.length === 1 ? open[0] : undefined;
 	return {
-		replyTasks: message.replyTo === undefined ? [] : tasksOfMessage(deps.db, message.chatId, message.replyTo),
+		replyTasks: tasksOfMessage(deps.db, message.chatId, message.replyTo ?? null),
 		command: message.command,
 		recentLog: recentTaskOfKind(deps.db, since, CONFIG.intake.logKinds),
 		waiting: waiting === undefined ? undefined : { question: waiting.id, task: waiting.task },
@@ -38,7 +38,7 @@ export function factsOf(deps: WorkflowDeps, message: Inbound): BindingFacts {
 
 /** The task a binding names, when it names one. */
 function taskOf(binding: Binding): string | undefined {
-	return binding.rule === "reply" || binding.rule === "recent" || binding.rule === "answer" ? binding.task : undefined;
+	return "task" in binding ? binding.task : undefined;
 }
 
 /** Starts a reading of a message: code's draft goes with it, and the reading's question replies to the message. */
