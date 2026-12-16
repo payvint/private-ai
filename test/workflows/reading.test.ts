@@ -406,7 +406,7 @@ describe("the reading workflow, run on a real runtime", () => {
 		expect(weightsOf(h)).toEqual([]);
 	});
 
-	it("two weights in one message are not read: the reading fails, and nothing is stored", async () => {
+	it("two weights in one message: asked which one is the body weight, and only the one chosen is stored", async () => {
 		h = await harness([
 			{
 				sure: true,
@@ -415,8 +415,37 @@ describe("the reading workflow, run on a real runtime", () => {
 			},
 		]);
 		await h.workflows.take(h.message(95, "70 kg, then 72 kg"));
+		await waitFor(() => h.db.prepare("SELECT count(*) AS n FROM questions").get()?.n === 1);
+		await h.sweep();
+		expect(h.sent).toHaveLength(1);
+		expect(h.sent[0]?.text).toBe(CONFIG.weight.chooseText);
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain("70.0 kg");
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain("72.0 kg");
+		const question = h.db.prepare("SELECT id, task_id FROM questions").get();
+		await h.runtime().answer(Number(question?.task_id), Number(question?.id), "72.0 kg");
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Got it: 72.0 kg today" });
+		expect(weightsOf(h)).toEqual([72]);
+	});
+
+	it("a reading that breaks its schema once is read again, and the reading goes on", async () => {
+		h = await harness([
+			"not json",
+			{ sure: true, parts: [part("weight", "70.2 kg", { value: 70.2, unit: "kg", fromDraft: true })], alternatives: [] },
+			{ verdict: "body" },
+		]);
+		await h.workflows.take(h.message(10, "70.2 kg today"));
 		await waitFor(() => h.sent.length === 1);
-		expect(h.sent[0]).toMatchObject({ text: CONFIG.intake.readFailedText, replyTo: 95 });
+		expect(h.sent[0]).toMatchObject({ text: "Got it: 70.2 kg today", replyTo: 10 });
+		expect(h.calls).toHaveLength(3);
+	});
+
+	it("a reading that breaks its schema on every try is reported, and nothing is logged", async () => {
+		h = await harness(["not json", "not json"]);
+		await h.workflows.take(h.message(12, "70.2 kg today"));
+		await waitFor(() => h.sent.length === 1);
+		expect(h.sent[0]).toMatchObject({ text: CONFIG.intake.readFailedText, replyTo: 12 });
+		expect(h.calls).toHaveLength(2);
 		expect(weightsOf(h)).toEqual([]);
 	});
 });
