@@ -4,7 +4,7 @@
  */
 import { join } from "node:path";
 import { CONFIG, paths } from "../src/config.ts";
-import { readStatus } from "../src/host/status.ts";
+import { readStatus, releaseLine } from "../src/host/status.ts";
 
 const read = readStatus(join(paths().outbox, CONFIG.service.statusFile), new Date());
 if (read.state === "missing") {
@@ -15,6 +15,7 @@ if (read.state === "missing") {
 	const { status } = read;
 	const age = read.ageSeconds;
 	console.log(read.state === "stale" ? `stale: last written ${age}s ago` : `written ${age}s ago`);
+	console.log(releaseLine(status));
 	console.log(`version ${status.version}, mode ${status.mode}, up ${status.uptimeSeconds}s`);
 	console.log(`lanes: local ${status.lanes.local.waiting} waiting, ${status.lanes.local.running} running; claude ${status.lanes.claude.waiting} waiting, ${status.lanes.claude.running} running`);
 	console.log(status.errors.length === 0 ? "errors: none" : `errors: ${status.errors.map((e) => e.code).join(", ")}`);

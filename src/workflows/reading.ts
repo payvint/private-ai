@@ -12,6 +12,7 @@ import type { Kind, Move, PhaseContext, TaskRef } from "../core/runtime/types.ts
 import { isClearWeight } from "../intake/clear-weight.ts";
 import { type DraftWeight, isWeightTrendAsk } from "../intake/draft.ts";
 import { judge, type Overrule, type Part, type Verdict } from "../intake/judge.ts";
+import { type ScoredDraft, scoreDrafts } from "../intake/score.ts";
 import { type CheckVerdict, type ModelReading, READING, type Unit } from "../intake/reading-schema.ts";
 import { lastReading, recordDecision } from "../store/decisions.ts";
 import type { Bound } from "./bound.ts";
@@ -42,10 +43,25 @@ function isWeight(part: Part): part is WeightPart {
 	return part.kind === "weight" && part.value !== undefined && part.unit !== undefined;
 }
 
-/** The text code's draft says the model should check, in the words of the context. */
-function draftLines(drafts: readonly DraftWeight[]): string {
-	if (drafts.length === 0) return "Code read no weight in this message.";
-	return ["Code's draft of this message:", ...drafts.map((draft) => `- weight ${draft.value} ${draft.unit} (from "${draft.text}")`)].join("\n");
+/** Code's scores of the weights in a message. Only the candidates are checked and asked about. */
+function scoredOf(input: ReadingInput): ScoredDraft[] {
+	return scoreDrafts(input.text, input.drafts, CONFIG.intake.words, CONFIG.intake.score);
+}
+
+/** The weights the judge takes: code's candidates, the ones that score as the person's own weight. */
+function candidatesOf(input: ReadingInput): DraftWeight[] {
+	return scoredOf(input).filter((draft) => draft.candidate);
+}
+
+/** Code's check of the weights, in the words of the context: each number, its score, and the words that scored. */
+function draftLines(scored: readonly ScoredDraft[]): string {
+	if (scored.length === 0) return "Code read no weight in this message.";
+	const lines = scored.map((draft) => {
+		const verdict = draft.candidate ? "a weight of the person's own, to check" : "not a weight of the person's own";
+		const words = draft.matched.length > 0 ? `words: ${draft.matched.join(", ")}` : "no words about it";
+		return `- weight ${draft.value} ${draft.unit} (from "${draft.text}"): score ${draft.score}, ${verdict} (${words})`;
+	});
+	return ["Code's check of the weights in this message:", ...lines].join("\n");
 }
 
 /** One model call that checks the message. Undefined when the call failed or was refused. */
@@ -60,7 +76,7 @@ async function readOnce(
 		moment,
 		rules: READING_RULES,
 		tools: "No tools.",
-		needs: draftLines(input.drafts),
+		needs: draftLines(scoredOf(input)),
 		lessons: [],
 		message: input.text,
 		...(question === undefined ? {} : { question }),
@@ -135,6 +151,21 @@ function askWeight(deps: WorkflowDeps, task: TaskRef, weight: WeightPart, parts:
 	return askMove(deps, labels, CONFIG.weight.askText);
 }
 
+/** The verdict for two weights in one message, from the judge. */
+type TwoWeights = Extract<Verdict, { status: "two weights" }>;
+
+/**
+ * Two weights in one message: which one is your body weight. Each button stores its weight with the other parts, so nothing is
+ * logged until you choose one. A typed answer is read again, as with any question.
+ */
+function askWhichWeight(deps: WorkflowDeps, task: TaskRef, verdict: TwoWeights): Move {
+	const weights = verdict.weights.filter(isWeight);
+	const labels = weights.map((weight) => fill(CONFIG.weight.chooseLabel, { kg: formatKg(kgOf(weight.value, weight.unit)) }));
+	const pending: Pending = { labels, readings: weights.map((weight) => [weight, ...verdict.rest]) };
+	logDecision(deps, task, { status: "ask", ...pending }, verdict.overrules);
+	return askMove(deps, labels, CONFIG.weight.chooseText);
+}
+
 /** The weight is not logged, and the reply says so. Used when the person chooses "not a weight" for a weight alone. */
 async function notLogged(deps: WorkflowDeps, task: TaskRef, input: ReadingInput): Promise<Move> {
 	await say(deps, task, input, CONFIG.weight.notBodyWeightText);
@@ -166,14 +197,16 @@ async function splitMove(
 		const clear = isClearWeight(input.text, input.drafts, CONFIG.weight.clearWords);
 		if (!clear || verdict !== "body") return askWeight(deps, task, weight, parts, verdict, overrules);
 	}
-	logDecision(deps, task, { status: "split", parts }, overrules);
+	const scores = scoredOf(input).map(({ value, unit, score, candidate }) => ({ value, unit, score, candidate }));
+	logDecision(deps, task, { status: "split", parts, scores }, overrules);
 	return actOn(deps, trend, task, input, parts);
 }
 
 /** Acts on the judge's verdict. `checked` is true on a first reading. After a comment it is false: the comment is the answer. */
 async function decide(deps: WorkflowDeps, trend: Kind, task: TaskRef, input: ReadingInput, model: ModelReading, checked: boolean): Promise<Move> {
-	const verdict: Verdict = judge(input.drafts, model, CONFIG.intake.choices);
+	const verdict: Verdict = judge(candidatesOf(input), model, CONFIG.intake.choices);
 	if (verdict.status === "split") return splitMove(deps, trend, task, input, verdict.parts, verdict.overrules, checked);
+	if (verdict.status === "two weights") return askWhichWeight(deps, task, verdict);
 	if (verdict.status === "ask" && checked) {
 		const pending: Pending = { labels: verdict.labels, readings: verdict.readings };
 		logDecision(deps, task, { status: "ask", ...pending });

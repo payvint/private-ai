@@ -15,9 +15,13 @@ export function parseText(text: string): Checked {
 	}
 }
 
-/** Whether a value checks against the schema. The reason names the first failing keyword, never the value. */
+/**
+ * Whether a value checks against the schema, after it is coerced towards the schema: a numeric string such as "80" becomes 80, as a
+ * model that does not keep to its schema often writes it. A value that cannot be coerced is refused. The step gets the coerced
+ * value, so code only ever uses what the schema says. The reason names the first failing keyword, never the value.
+ */
 export function checkAgainst(schema: JsonSchema, value: unknown): Checked {
-	const result = compile(schema).validate(value);
+	const result = compile(schema, { coerce: true }).parse(value);
 	if (result.ok) return { ok: true, value: result.value };
 	const first = result.errors[0];
 	return { ok: false, reason: `the output does not match the schema${first ? ` (${first.keyword ?? "check"})` : ""}` };

@@ -13,7 +13,7 @@ import { homedir, hostname } from "node:os";
 import { pathToFileURL } from "node:url";
 import { type Options, type SDKMessage, type SDKResultMessage, query } from "@anthropic-ai/claude-agent-sdk";
 import { startProxy } from "../log-proxy.ts";
-import { checkLog, type Finding, type LogRecord } from "./redact.ts";
+import { checkLog, type Finding, type LogRecord, planSignIn } from "./redact.ts";
 import { CANARY, REQUEST_LOG, SYSTEM_PROMPT, USER_PROMPT, emptyCwd, ensureSpikeDirs, spikeModel } from "./shared.ts";
 import { CONFIG } from "../../src/config.ts";
 
@@ -44,7 +44,10 @@ function planFindings(messages: readonly SDKMessage[]): Finding[] {
 	const limits = messages.flatMap((message) => (message.type === "rate_limit_event" ? [message.rate_limit_info] : []));
 	const overage = limits.some((info) => info.isUsingOverage === true || info.overageInUse === true);
 	const models = result ? Object.keys(result.modelUsage) : [];
+	const init = messages.find((message) => message.type === "system" && message.subtype === "init");
+	const source = init !== undefined && "apiKeySource" in init ? String(init.apiKeySource) : undefined;
 	return [
+		planSignIn(source),
 		{
 			check: "answers-on-plan",
 			ok: result?.subtype === "success" && !result.is_error,

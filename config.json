@@ -40,7 +40,8 @@
 			"reserveTokens": 4000,
 			"maxTokens": 16384,
 			"keepRecentTokens": 2000,
-			"checkTemperature": 0
+			"checkTemperature": 0,
+			"attempts": 2
 		},
 		"claude": {
 			"spike": "haiku",
@@ -208,6 +209,13 @@
 		"windowMinutes": 10,
 		"answerMinutes": 60,
 		"choices": 2,
+		"score": { "weight": 2, "self": 1, "other": -4, "object": -4, "candidateAt": -1 },
+		"words": {
+			"weight": ["weight", "weigh", "weighs", "weighed", "weighing"],
+			"self": ["my", "i", "me", "mine", "today", "morning"],
+			"other": ["wife", "husband", "partner", "son", "daughter", "mum", "mom", "mother", "dad", "father", "baby", "child", "kid", "kids", "dog", "cat", "pet", "friend", "brother", "sister", "family"],
+			"object": ["bag", "tent", "parcel", "bike", "gear", "suitcase", "dumbbell", "bench", "press", "squat", "deadlift", "lift", "buy", "price", "cost", "box", "load", "bar", "plate", "sets", "reps", "camping", "trip", "luggage", "backpack"]
+		},
 		"sweepMs": 2000,
 		"logKinds": [],
 		"charsPerToken": 4,
@@ -228,6 +236,8 @@
 		"askWeightLabel": "A body weight of {kg} kg",
 		"askOtherLabel": "Not a weight",
 		"askText": "Is this your body weight?",
+			"chooseText": "Which of these is your body weight?",
+			"chooseLabel": "{kg} kg",
 		"answerYes": ["yes", "y", "yeah", "yep"],
 		"answerNo": ["no", "n", "nope", "not mine"],
 		"clearWords": ["weight", "weighed", "weighs", "weigh", "my", "i", "is", "was", "today", "this", "morning", "now", "week", "/weight"],

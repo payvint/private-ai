@@ -46,8 +46,30 @@ describe("judging the model's reading against code's draft", () => {
 		});
 	});
 
-	it("fails when code read two weights and the model keeps none, rather than guessing", () => {
-		expect(judge([draft(70), draft(72)], sure([part({ kind: "food", text: "tuna" })]), 2)).toEqual({ status: "failed", reason: "more than one weight" });
+	it("asks which of two weights is the body weight when code read two and the model keeps none, keeping the other parts", () => {
+		expect(judge([draft(70), draft(72)], sure([part({ kind: "food", text: "tuna" })]), 2)).toMatchObject({
+			status: "two weights",
+			weights: [
+				{ kind: "weight", value: 70, unit: "kg" },
+				{ kind: "weight", value: 72, unit: "kg" },
+			],
+			rest: [{ kind: "food", text: "tuna" }],
+		});
+	});
+
+	it("asks which of two weights when the model reads both, and fails when it reads three", () => {
+		const weight = (value: number) => part({ kind: "weight", text: `${value} kg`, value, unit: "kg" });
+		expect(judge([], sure([weight(77), weight(48)]), 2)).toMatchObject({ status: "two weights", weights: [{ value: 77 }, { value: 48 }], rest: [] });
+		expect(judge([], sure([weight(77), weight(48), weight(50)]), 2)).toEqual({ status: "failed", reason: "more than two weights" });
+	});
+
+	it("fails a question whose reading holds two weights, since its button would store both", () => {
+		const weight = (value: number) => part({ kind: "weight", text: `${value} kg`, value, unit: "kg" });
+		const alternatives = [
+			{ label: "a", parts: [weight(77), weight(48)] },
+			{ label: "b", parts: [part({ kind: "food", text: "2 eggs" })] },
+		];
+		expect(judge([], { sure: false, parts: [], alternatives }, 2)).toEqual({ status: "failed", reason: "more than one weight" });
 	});
 
 	it("logs a weight the model reads that code did not", () => {

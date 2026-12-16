@@ -5,10 +5,12 @@
  */
 import type { JsonSchema } from "@earendil-works/pi-schema";
 import type { DatabaseSync } from "node:sqlite";
+import { CONFIG } from "../config.ts";
 import type { BuiltContext } from "../context/builder.ts";
 import type { Kind, Runtime, TaskRef } from "../core/runtime/types.ts";
 import type { AppLog } from "../log/app-log.ts";
 import { type GatewayOptions, runStep } from "../models/gateway.ts";
+import type { StepRequest } from "../models/types.ts";
 import { hasTaskSummary, saveTaskSummary } from "../store/memory.ts";
 import { recordMessage } from "../store/origins.ts";
 import { createTask } from "../store/tasks.ts";
@@ -93,8 +95,9 @@ export async function startTask(deps: WorkflowDeps, kind: Kind, input: unknown, 
 }
 
 /**
- * One model step on the local model, with the context built for it. Undefined when the gateway did not give a value (it was
- * refused or failed, and its record says why). The gateway checks the output against the schema before it returns it.
+ * One model step on the local model, with the context built for it. A step that gives no value is tried again, up to
+ * models.local.attempts tries in all: a model can break its schema on one try and keep to it on the next. Undefined when no try
+ * gave a value; each try's record says why. The gateway checks the output against the schema before it returns it.
  */
 export async function localStep(
 	deps: WorkflowDeps,
@@ -104,7 +107,8 @@ export async function localStep(
 	schema: JsonSchema,
 	temperature?: number,
 ): Promise<unknown> {
-	const outcome = await runStep(deps.gateway(), {
+	const gateway = deps.gateway();
+	const request: StepRequest = {
 		kind: "local",
 		klass: "answer",
 		task: String(task),
@@ -113,7 +117,11 @@ export async function localStep(
 		schema,
 		manifest: built.manifest,
 		...(temperature === undefined ? {} : { temperature }),
-	});
+	};
+	let outcome = await runStep(gateway, request);
+	for (let tries = 1; outcome.status !== "done" && tries < CONFIG.models.local.attempts; tries++) {
+		outcome = await runStep(gateway, request);
+	}
 	return outcome.status === "done" ? outcome.value : undefined;
 }
 

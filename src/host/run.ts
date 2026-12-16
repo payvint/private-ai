@@ -197,6 +197,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 				writeStatus(
 					p.outbox,
 					buildStatus({
+						release: options.release,
 						version: options.version,
 						startedAt,
 						now: options.now(),
