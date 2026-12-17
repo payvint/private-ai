@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PublicRefused, writePublic } from "../../src/privacy/public-writer.ts";
@@ -63,6 +63,14 @@ describe("the public writer", () => {
 	it("creates the outbox and writes a readable file in it", () => {
 		const path = writePublic({ outbox: join(scratch.path, "nested") }, { name: "ok.json", items: [{ label: "public", value: 1 }] });
 		expect(statSync(path).isFile()).toBe(true);
+		expect(modeOf(path)).toBe(0o644);
+	});
+
+	it("sets mode 0644 on a file that was already there with another mode", () => {
+		const path = join(scratch.path, "status.json");
+		writeFileSync(path, "old", { mode: 0o600 });
+		chmodSync(path, 0o600);
+		writePublic({ outbox: scratch.path }, { name: "status.json", items: [{ label: "public", value: 1 }] });
 		expect(modeOf(path)).toBe(0o644);
 	});
 });

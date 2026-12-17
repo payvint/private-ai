@@ -1,7 +1,9 @@
-import { closeSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { privateFolder } from "../store/files.ts";
 import { CONFIG } from "../config.ts";
+import { appendPublic } from "../privacy/public-writer.ts";
+import { privateFolder } from "../store/files.ts";
 
 export type Level = "debug" | "info" | "warn" | "error";
 
@@ -23,14 +25,15 @@ export interface AppLog {
 	write(event: AppEvent): void;
 }
 
-const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.log$/;
+/** A day file: the app log's `<day>.log`, or its public copy's `<day>.jsonl` in the outbox. */
+const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.(log|jsonl)$/;
 const DAY_MS = 86_400_000;
 
 /**
  * The app log: one file per day (UTC) in `dir`, each line a JSON event. Files older than `keepDays` (set in config.json) are removed when a
  * new day's first event is written. Files are created with mode 0600 in a 0700 folder.
  */
-export function openAppLog(options: { dir: string; now?: () => Date; keepDays?: number }): AppLog {
+export function openAppLog(options: { dir: string; outbox?: string; now?: () => Date; keepDays?: number }): AppLog {
 	const clock = options.now ?? (() => new Date());
 	const keepDays = options.keepDays ?? CONFIG.logs.keepDays;
 	privateFolder(options.dir);
@@ -42,14 +45,44 @@ export function openAppLog(options: { dir: string; now?: () => Date; keepDays?: 
 				const day = now.toISOString().slice(0, 10);
 				if (day !== prunedOn) {
 					pruneOldFiles(options.dir, day, keepDays);
+					prunePublicCopy(options.outbox, day, keepDays);
 					prunedOn = day;
 				}
-				appendLine(join(options.dir, `${day}.log`), `${JSON.stringify(entryOf(event, now))}\n`);
+				const entry = entryOf(event, now);
+				appendLine(join(options.dir, `${day}.log`), `${JSON.stringify(entry)}\n`);
+				copyToOutbox(options.outbox, day, entry);
 			} catch {
 				process.stderr.write("private-ai: the app log could not be written\n");
 			}
 		},
 	};
+}
+
+/**
+ * The fields the public copy keeps. An event's message is never in the app log, and no other field is copied. Stack frames
+ * name files by their full path, which holds your home folder, so the copy says `~` instead: Claude Code can read the outbox.
+ */
+function publicCopyOf(entry: Record<string, unknown>, home: string = homedir()): Record<string, unknown> {
+	const { time, level, component, code, task, step } = entry;
+	const stack = Array.isArray(entry.stack) ? entry.stack.map((frame) => String(frame).split(home).join("~")) : undefined;
+	return { time, level, component, code, task, step, stack };
+}
+
+/** Removes the public copy's old day files, as the app log's own are removed. */
+function prunePublicCopy(outbox: string | undefined, today: string, keepDays: number): void {
+	if (outbox === undefined) return;
+	const dir = join(outbox, "logs");
+	if (existsSync(dir)) pruneOldFiles(dir, today, keepDays);
+}
+
+/** Appends the public copy to the outbox. A failed copy is reported on stderr and never fails the app log. */
+function copyToOutbox(outbox: string | undefined, day: string, entry: Record<string, unknown>): void {
+	if (outbox === undefined) return;
+	try {
+		appendPublic({ outbox }, { name: `logs/${day}.jsonl`, items: [{ label: "public", value: publicCopyOf(entry) }] });
+	} catch {
+		process.stderr.write("private-ai: the public copy of the app log could not be written\n");
+	}
 }
 
 function entryOf(event: AppEvent, now: Date): Record<string, unknown> {

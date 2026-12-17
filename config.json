@@ -12,6 +12,7 @@
 		"logs": "logs",
 		"backups": "backups",
 		"inbox": "inbox",
+		"tmp": "tmp",
 		"claudeCode": "claude-code",
 		"codingProject": "private-ai",
 		"agent": "agent"
@@ -19,7 +20,6 @@
 	"files": {
 		"database": "private-ai.db",
 		"tasks": "tasks.db",
-		"settings": "settings.json",
 		"paused": "paused",
 		"night": "night",
 		"adopted": "adopted.json"
@@ -27,9 +27,8 @@
 	"network": {
 		"ollamaPort": 11434,
 		"reportPort": 8786,
-		"queuePort": 8788,
-		"spikePort": 8789,
-		"localQueuePort": 11435
+		"localQueuePort": 11435,
+		"privatePorts": [8786]
 	},
 	"models": {
 		"local": {
@@ -107,7 +106,8 @@
 			"model": "haiku",
 			"effort": "low"
 		},
-		"toolFolders": []
+		"toolFolders": [],
+		"stepsFolder": "/private/tmp/private-ai-steps"
 	},
 	"database": {
 		"busyTimeoutMs": 5000
@@ -127,20 +127,11 @@
 	},
 	"launchd": {
 		"throttleSeconds": 5,
-		"spikeLabel": "ai.private-ai.spike",
 		"serviceLabel": "ai.private-ai.host"
 	},
 	"system": {
 		"python": "/usr/bin/python3",
 		"sandboxExec": "/usr/bin/sandbox-exec"
-	},
-	"spike": {
-		"dataFolder": "spike",
-		"releaseServer": "server.py",
-		"askDeadlineSeconds": 14400,
-		"maxSleepSeconds": 86400,
-		"compactionTurns": 3,
-		"compactionRepeatsPerTurn": 250
 	},
 	"queue": {
 		"claudeConcurrency": 1,
@@ -217,7 +208,6 @@
 			"object": ["bag", "tent", "parcel", "bike", "gear", "suitcase", "dumbbell", "bench", "press", "squat", "deadlift", "lift", "buy", "price", "cost", "box", "load", "bar", "plate", "sets", "reps", "camping", "trip", "luggage", "backpack"]
 		},
 		"sweepMs": 2000,
-		"logKinds": [],
 		"charsPerToken": 4,
 		"unsureText": "I'm not sure how to read this message. Which of these is it?",
 		"readFailedText": "I couldn't check that message, so nothing was logged. Please send it again.",
@@ -228,22 +218,28 @@
 		"unreadableText": "I can only read text messages for now.",
 		"stillUnsureText": "I still can't tell what this message is, so nothing was logged. Please send it again in another way."
 	},
+	"time": {
+		"zone": ""
+	},
 	"weight": {
 		"kgPerPound": 0.45359237,
 		"trendDays": 7,
-		"storedLine": "Got it: {kg} kg today",
+		"storedLine": "Got it: {kg} kg {day}",
 		"notBodyWeightText": "That number is not your body weight, so nothing was logged.",
 		"askWeightLabel": "A body weight of {kg} kg",
 		"askOtherLabel": "Not a weight",
 		"askText": "Is this your body weight?",
-			"chooseText": "Which of these is your body weight?",
-			"chooseLabel": "{kg} kg",
+		"chooseText": "Which of these is your body weight?",
+		"chooseLabel": "{kg} kg",
 		"answerYes": ["yes", "y", "yeah", "yep"],
 		"answerNo": ["no", "n", "nope", "not mine"],
 		"clearWords": ["weight", "weighed", "weighs", "weigh", "my", "i", "is", "was", "today", "this", "morning", "now", "week", "/weight"],
 		"noneLine": "No weight in the last {days} days.",
 		"averageLine": "Average over the last {days} days: {average} kg, from {count} weights.",
-		"changeLine": "Change over that time: {change} kg."
+		"changeLine": "Change over that time: {change} kg.",
+		"changedLine": "Changed: {kg} kg {day}",
+		"removedLine": "Removed the weight of {day}.",
+		"goneText": "That weight was removed already, so nothing changed."
 	},
 	"reply": {
 		"attempts": 2
@@ -253,6 +249,7 @@
 		"blockedAfterSeconds": 5,
 		"sweepMs": 1000,
 		"workingText": "Still working ({minutes} min).",
+		"workingStepText": "Still working ({minutes} min): step {n} of {total}, {label}.",
 		"blockedText": "Blocked by another task. I'll get back to you when it ends.",
 		"blockedNightText": "Blocked by the nightly run. I'll get back to you when it ends.",
 		"resumedText": "Working on your task now."

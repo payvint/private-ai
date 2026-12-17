@@ -100,8 +100,11 @@ export class FakeTelegram implements Api {
 	}
 }
 
+/** When the fake messages were sent: 2026-12-15T08:00:00Z, in seconds. */
+export const SENT_UNIX = Date.UTC(2026, 11, 15, 8, 0, 0) / 1000;
+
 export function textUpdate(updateId: number, chatId: number, text: string, extra: Partial<TgMessage> = {}): TgUpdate {
-	return { update_id: updateId, message: { message_id: updateId, chat: { id: chatId }, text, ...extra } };
+	return { update_id: updateId, message: { message_id: updateId, chat: { id: chatId }, date: SENT_UNIX, text, ...extra } };
 }
 
 export function callbackUpdate(updateId: number, chatId: number, data: string): TgUpdate {
@@ -112,7 +115,7 @@ export function callbackUpdate(updateId: number, chatId: number, data: string): 
 }
 
 export function photoUpdate(updateId: number, chatId: number, fileId: string): TgUpdate {
-	return { update_id: updateId, message: { message_id: updateId, chat: { id: chatId }, photo: [{ file_id: fileId, file_size: 4 }] } };
+	return { update_id: updateId, message: { message_id: updateId, chat: { id: chatId }, date: SENT_UNIX, photo: [{ file_id: fileId, file_size: 4 }] } };
 }
 
 export interface FakeRuntime {

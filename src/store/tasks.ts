@@ -43,3 +43,11 @@ export function stepResult(db: DatabaseSync, key: StepKey): { result: unknown } 
 	const result: unknown = JSON.parse(text(row, "result"));
 	return { result };
 }
+
+/** The kind label a task was started as, such as "weight@1", or undefined when its plan names none (ticket 43). */
+export function kindOfTask(db: DatabaseSync, task: string): string | undefined {
+	const row: Row | undefined = db.prepare("SELECT plan FROM tasks WHERE id = ?").get(task);
+	if (row === undefined) return undefined;
+	const plan = JSON.parse(text(row, "plan")) as { kind?: unknown } | null;
+	return typeof plan?.kind === "string" ? plan.kind : undefined;
+}

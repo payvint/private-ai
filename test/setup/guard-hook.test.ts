@@ -36,6 +36,7 @@ afterEach(() => {
 });
 
 const readCall = (file_path: string, cwd = project) => ({ tool_name: "Read", tool_input: { file_path }, cwd });
+const webFetch = (url: string) => ({ tool_name: "WebFetch", tool_input: { url }, cwd: project });
 const writeCall = (file_path: string) => ({ tool_name: "Write", tool_input: { file_path }, cwd: project });
 
 describe("decide", () => {
@@ -54,6 +55,25 @@ describe("decide", () => {
 
 	it("refuses a read of your data", () => {
 		expect(decide(readCall(join(priv, "data", "private.txt")), work).allowed).toBe(false);
+	});
+
+	it("refuses a WebFetch to a private port on each loopback name", () => {
+		const hosts = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0", "127.0.0.2", "127.1", "0x7f000001", "LOCALHOST", "localhost.", "app.localhost", "[::ffff:127.0.0.1]", "[0:0:0:0:0:0:0:1]", "[::]"];
+		for (const host of hosts) {
+			const verdict = decide(webFetch(`http://${host}:8786/`), work, [8786]);
+			expect(verdict.allowed).toBe(false);
+		}
+	});
+
+	it("allows a WebFetch to another localhost port, and to an outside host, even on a private port number", () => {
+		expect(decide(webFetch("http://localhost:3000/"), work, [8786])).toEqual({ allowed: true });
+		expect(decide(webFetch("https://example.com:8786/"), work, [8786])).toEqual({ allowed: true });
+		expect(decide(webFetch("http://128.0.0.1:8786/"), work, [8786])).toEqual({ allowed: true });
+		expect(decide(webFetch("http://notlocalhost:8786/"), work, [8786])).toEqual({ allowed: true });
+	});
+
+	it("refuses a WebFetch whose URL does not parse", () => {
+		expect(decide(webFetch("not a url"), work, [8786]).allowed).toBe(false);
 	});
 
 	it("refuses a sibling folder whose name only starts with AI_Work", () => {
@@ -183,6 +203,16 @@ describe("hookExit and main, run in this process", () => {
 		const lines: string[] = [];
 		expect(main([work], () => "not json", (line) => lines.push(line))).toBe(2);
 		expect(lines).toEqual(["private-ai: the hook failed, so the call is blocked\n"]);
+	});
+
+	it("reads the private ports after the folder argument", () => {
+		const fetch = () => JSON.stringify(webFetch("http://127.0.0.1:8786/"));
+		expect(hookExit([work, "8786"], fetch)).toMatchObject({ code: 2 });
+		expect(hookExit([work], fetch)).toEqual({ code: 0 });
+	});
+
+	it("blocks the call when a port argument is not a number", () => {
+		expect(() => hookExit([work, "eighty"], allowed)).toThrow("not a number");
 	});
 
 	it("returns 0 with nothing written for an allowed call", () => {

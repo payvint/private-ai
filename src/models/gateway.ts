@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Klass, Lane } from "../core/classes.ts";
 import type { AppLog } from "../log/app-log.ts";
 import { recordCall } from "../log/call-log.ts";
+import { saveTexts } from "../store/context-texts.ts";
 import { admit, type Level, type Scale } from "../privacy/admit.ts";
 import { type ClaudeDeps, type ClaudeStep, runClaudeStep } from "./claude.ts";
 import type { LocalClient } from "./ollama.ts";
@@ -31,6 +32,10 @@ export interface GatewayOptions {
 	log: AppLog;
 	now: () => Date;
 	inLane?: LaneRunner;
+	/** The running release's folder name, for the manifest. Tests may leave it out. */
+	release?: string;
+	/** The local model's settings as they are sent, for the manifest. */
+	settings?: { reasoning?: string; maxTokens?: number };
 }
 
 /** What one call returned, before its output is checked. */
@@ -188,7 +193,23 @@ function judge(attempt: Attempt, step: StepRequest, side: TableEntry["side"]): {
 	return checkAgainst(step.schema, attempt.structured);
 }
 
+/** The settings a step was sent with: the local model's from config, or a Claude step's effort. */
+function settingsOf(options: GatewayOptions, step: StepRequest, attempt: Attempt, side: TableEntry["side"]): Record<string, unknown> {
+	const temperature = step.temperature ?? null;
+	if (side !== "mac") return { temperature, reasoning: attempt.effort ?? null, maxTokens: null };
+	return { temperature, reasoning: options.settings?.reasoning ?? null, maxTokens: options.settings?.maxTokens ?? null };
+}
+
+/** The step's manifest, with the release, the model and the settings sent. Undefined when the step has no manifest. */
+function manifestOf(options: GatewayOptions, step: StepRequest, attempt: Attempt, side: TableEntry["side"]): unknown {
+	if (step.manifest === undefined) return undefined;
+	const settings = settingsOf(options, step, attempt, side);
+	return { ...(step.manifest as Record<string, unknown>), release: options.release ?? null, model: attempt.model, settings };
+}
+
 function writeCall(options: GatewayOptions, step: StepRequest, entry: TableEntry, attempt: Attempt, startedAt: string, decision: string): number {
+	const endedAt = options.now().toISOString();
+	if (step.texts !== undefined) saveTexts(options.db, step.texts, endedAt);
 	return recordCall(options.db, {
 		task: step.task,
 		step: step.step,
@@ -203,8 +224,8 @@ function writeCall(options: GatewayOptions, step: StepRequest, entry: TableEntry
 		cost: attempt.cost,
 		planUsage: attempt.planUsage,
 		startedAt,
-		endedAt: options.now().toISOString(),
-		manifest: step.manifest,
+		endedAt,
+		manifest: manifestOf(options, step, attempt, entry.side),
 		labels: labelsOf(step),
 		gatewayDecision: decision,
 	});

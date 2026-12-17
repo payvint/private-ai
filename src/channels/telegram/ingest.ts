@@ -3,7 +3,8 @@
  * code from a chat that is not paired yet is saved as a pairing row. Every other update is saved with no body, already
  * handled, so its ID still moves the offset and nothing of a stranger's is kept.
  */
-import { codeMatches, livePairing, pairedChat, type Settings } from "./pairing.ts";
+import { codeMatches, livePairing, pairedChat } from "./pairing.ts";
+import type { Pairing } from "../../store/pairing.ts";
 import type { NewRow } from "./store.ts";
 import type { TgUpdate } from "./types.ts";
 
@@ -31,15 +32,15 @@ function ignored(updateId: number, attempt: boolean): Decision {
 	return { row: { updateId, body: "", handled: true }, attempt };
 }
 
-export function decide(update: TgUpdate, settings: Settings, now: Date): Decision {
+export function decide(update: TgUpdate, pairing: Pairing, now: Date): Decision {
 	const incoming = incomingOf(update);
 	if (incoming === undefined) return ignored(update.update_id, false);
-	const paired = pairedChat(settings);
+	const paired = pairedChat(pairing);
 	if (paired === incoming.chatId) {
 		return { row: { updateId: update.update_id, body: JSON.stringify({ kind: "update", update } satisfies Body), handled: false }, attempt: false };
 	}
 	if (paired !== undefined) return ignored(update.update_id, false);
-	const pending = livePairing(settings, now);
+	const pending = livePairing(pairing, now);
 	if (pending === undefined) return ignored(update.update_id, false);
 	if (incoming.text !== undefined && codeMatches(pending, incoming.text)) {
 		const body: Body = { kind: "pair", chatId: incoming.chatId, messageId: incoming.messageId };

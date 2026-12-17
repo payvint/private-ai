@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { errorCode } from "../channels/telegram/api.ts";
 import { startTicker, type Ticker } from "../core/ticker.ts";
 import type { LiveTask, Runtime } from "../core/runtime/types.ts";
+import type { StepPosition } from "../core/plan-runner.ts";
 import type { AppLog } from "../log/app-log.ts";
 import { answeredAt, anchorOf, claimNote, hasNote, hasOpenQuestion, hasReply, latestNote, type NoteKind, releaseNote } from "../store/notes.ts";
 import { fill } from "./text.ts";
@@ -16,6 +17,7 @@ import type { Ports } from "./deps.ts";
 /** The settings the notes read from config.json, as the rules and the texts need them. */
 export interface NotesConfig extends RuleConfig {
 	workingText: string;
+	workingStepText: string;
 	blockedText: string;
 	blockedNightText: string;
 	resumedText: string;
@@ -35,6 +37,8 @@ export interface NotesHost {
 	/** Whether the night flag is on. */
 	night: () => boolean;
 	config: NotesConfig;
+	/** The step of a live task that belongs to a fixed plan, or undefined for any other task. */
+	stepOf?: (task: LiveTask) => StepPosition | undefined;
 }
 
 type Notify = NonNullable<Ports["notify"]>;
@@ -58,9 +62,13 @@ function factsOf(host: NotesHost, task: LiveTask, start: number): NoteFacts {
 }
 
 /** The text of a due note. */
-function bodyOf(due: Due, host: NotesHost): string {
+function bodyOf(due: Due, host: NotesHost, task: LiveTask): string {
 	const config = host.config;
-	if (due.kind === "working") return fill(config.workingText, { minutes: due.minutes });
+	if (due.kind === "working") {
+		const step = host.stepOf?.(task);
+		if (step === undefined) return fill(config.workingText, { minutes: due.minutes });
+		return fill(config.workingStepText, { minutes: due.minutes, n: step.n, total: step.total, label: step.label });
+	}
 	if (due.kind === "resumed") return config.resumedText;
 	return host.exclusive() ? config.blockedNightText : config.blockedText;
 }
@@ -108,7 +116,7 @@ async function sendDue(host: NotesHost, notify: Notify, task: LiveTask): Promise
 	if (anchor === undefined || hasReply(host.db, id)) return false;
 	const due = dueNote(factsOf(host, task, Date.parse(anchor.at)), host.config);
 	if (due === undefined) return false;
-	return deliver(host, notify, id, due.kind, bodyOf(due, host));
+	return deliver(host, notify, id, due.kind, bodyOf(due, host, task));
 }
 
 /** One sweep: every unfinished task gets the note it is due. Returns how many notes went out. */

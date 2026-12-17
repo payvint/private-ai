@@ -108,6 +108,28 @@ describe("the model gateway", () => {
 		return db.prepare("SELECT * FROM calls").all() as Record<string, unknown>[];
 	}
 
+	it("writes the release, the model and the settings into the manifest, and saves the part texts", async () => {
+		const { options, db: store } = build({ release: "release-1", settings: { reasoning: "low", maxTokens: 64 } });
+		const manifest = { version: 1, moment: "start", parts: [], tokens: 0 };
+		const texts = [{ version: "abcdef012345", name: "goal", label: "public", text: publicItem.text }];
+		await runStep(options, step({ kind: "local", items: [publicItem], temperature: 0, manifest, texts }));
+		const [row] = rows();
+		expect(JSON.parse(String(row?.manifest))).toMatchObject({
+			release: "release-1",
+			model: "local-model",
+			settings: { temperature: 0, reasoning: "low", maxTokens: 64 },
+		});
+		expect(store.prepare("SELECT text FROM context_texts WHERE hash = ?").get("abcdef012345")).toEqual({ text: publicItem.text });
+	});
+
+	it("writes a Claude step's own effort into its manifest, not the local model's settings", async () => {
+		const { options } = build({ release: "release-1", settings: { reasoning: "high", maxTokens: 64 } });
+		const manifest = { version: 1, moment: "start", parts: [], tokens: 0 };
+		await runStep(options, step({ kind: "research", items: [publicItem], schema, manifest }));
+		const [row] = rows();
+		expect(JSON.parse(String(row?.manifest))).toMatchObject({ model: "haiku", settings: { temperature: null, reasoning: "low", maxTokens: null } });
+	});
+
 	it("runs a Mac step on the local model, and writes a full record of it", async () => {
 		const { options } = build();
 		const outcome = await runStep(options, step({ kind: "local", items: [privateItem] }));
@@ -117,6 +139,19 @@ describe("the model gateway", () => {
 		expect(row?.input_tokens).toBe(12);
 		expect(row?.labels).toBe('["private"]');
 		expect(ollama.requests).toHaveLength(1);
+	});
+
+	it("runs a Mac step even when the monthly cap is used up, since it costs nothing", async () => {
+		const { options } = build({ monthlyCapUsd: 0 });
+		const outcome = await runStep(options, step({ kind: "local", items: [publicItem] }));
+		expect(outcome).toMatchObject({ status: "done" });
+		expect(ollama.requests).toHaveLength(1);
+	});
+
+	it("writes no manifest for a step that has none", async () => {
+		const { options } = build();
+		await runStep(options, step({ kind: "research", items: [publicItem] }));
+		expect(rows()[0]?.manifest).toBeNull();
 	});
 
 	it("returns a parsed value for a Mac step with a schema", async () => {

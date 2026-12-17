@@ -265,11 +265,12 @@ describe("the reading workflow, run on a real runtime", () => {
 		expect(weightsOf(h)).toEqual([]);
 		const question = h.db.prepare("SELECT id, task_id FROM questions").get();
 		expect(await h.runtime().answer(Number(question?.task_id), Number(question?.id), "A body weight of 75.0 kg")).toBe("delivered");
-		await waitFor(() => h.sent.length === 2);
-		expect(h.sent[1]).toMatchObject({
-			text: "Got it: 75.0 kg today\nLogging food is not supported yet, so nothing was saved.",
-			replyTo: 96,
-		});
+		// The question went out first; the weight and the food are the two replies after it, in either order.
+		await waitFor(() => h.sent.length === 3);
+		expect(h.sent.slice(1).map((sent) => sent.text).sort()).toEqual(
+			["Got it: 75.0 kg today", "Logging food is not supported yet, so nothing was saved."].sort(),
+		);
+		expect(h.sent.slice(1).every((sent) => sent.replyTo === 96)).toBe(true);
 		expect(weightsOf(h)).toEqual([75]);
 	});
 
@@ -363,8 +364,12 @@ describe("the reading workflow, run on a real runtime", () => {
 		await h.sweep();
 		const question = h.db.prepare("SELECT id, task_id FROM questions").get();
 		expect(await h.runtime().answer(Number(question?.task_id), Number(question?.id), "Yes")).toBe("delivered");
-		await waitFor(() => h.sent.length === 2);
-		expect(h.sent[1]).toMatchObject({ text: "Got it: 70.0 kg today\nLogging food is not supported yet, so nothing was saved.", replyTo: 111 });
+		// The question went out first; the weight and the food are the two replies after it.
+		await waitFor(() => h.sent.length === 3);
+		expect(h.sent.slice(1).map((sent) => sent.text).sort()).toEqual(
+			["Got it: 70.0 kg today", "Logging food is not supported yet, so nothing was saved."].sort(),
+		);
+		expect(h.sent.slice(1).every((sent) => sent.replyTo === 111)).toBe(true);
 		expect(weightsOf(h)).toEqual([70]);
 	});
 
@@ -459,12 +464,14 @@ describe("the workflow entry points", () => {
 		const built = workflowsOf({ db: scratch.db, log: fakeLog(), now: () => new Date(START), ports: {}, runtime }, () => {
 			throw new Error("no model call while building");
 		});
-		expect(built.kinds.map((kind) => kind.name)).toEqual(["reading", "trend"]);
+		expect(built.kinds.map((kind) => kind.name)).toEqual(["reading", "trend", "weight", "weight-amend"]);
+		expect(built.stepOf?.({ id: 1, kind: "weight@1", step: "reply", status: "running" })?.n).toBe(2);
+		expect(built.stepOf?.({ id: 1, kind: "reading@1", step: "read", status: "running" })).toBeUndefined();
 		scratch.remove();
 	});
 
 	it("with no workflows the host has no kinds, and a message is taken and dropped", async () => {
 		expect(noWorkflows().kinds).toEqual([]);
-		await expect(noWorkflows().take({ chatId: 1, messageId: 2, text: "hi", command: undefined, replyTo: undefined })).resolves.toBeUndefined();
+		await expect(noWorkflows().take({ chatId: 1, messageId: 2, text: "hi", command: undefined, replyTo: undefined, sentAt: "2026-12-15T08:00:00.000Z" })).resolves.toBeUndefined();
 	});
 });

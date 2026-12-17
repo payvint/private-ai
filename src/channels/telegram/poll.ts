@@ -7,14 +7,14 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AppLog } from "../../log/app-log.ts";
 import { type Api, errorCode, TelegramError } from "./api.ts";
 import { decide } from "./ingest.ts";
-import { countAttempt, readSettings } from "./pairing.ts";
+import { countAttempt } from "./pairing.ts";
+import { readPairing } from "../../store/pairing.ts";
 import { markHandled, nextOffset, pendingRows, type PendingRow, recordFailure, saveBatch } from "./store.ts";
 import type { TgUpdate } from "./types.ts";
 
 export interface PollOptions {
 	api: Api;
 	db: DatabaseSync;
-	settingsPath: string;
 	now: () => Date;
 	log: AppLog;
 	timeoutSeconds: number;
@@ -53,12 +53,12 @@ export function startPoller(options: PollOptions): Poller {
 
 	const saveUpdates = (updates: TgUpdate[], offset: number | undefined): void => {
 		if (updates.length === 0) return;
-		const settings = readSettings(options.settingsPath);
+		const pairing = readPairing(options.db);
 		const now = options.now();
-		const decisions = updates.map((update) => decide(update, settings, now));
+		const decisions = updates.map((update) => decide(update, pairing, now));
 		const next = Math.max(offset ?? 0, ...updates.map((update) => update.update_id + 1));
 		saveBatch(options.db, decisions.map((decision) => decision.row), next, now.toISOString());
-		for (const decision of decisions) if (decision.attempt) countAttempt(options.settingsPath, now);
+		for (const decision of decisions) if (decision.attempt) countAttempt(options.db, now);
 	};
 
 	const handleOne = async (row: PendingRow): Promise<void> => {

@@ -1,7 +1,9 @@
 /**
  * The binding rules (architecture, section 4; ADR 7). They run in order, and the first that matches wins. This file is
  * pure: the caller reads the facts from the store, so each rule is tested alone. Rule 1, a button press, is handled where
- * the press arrives, and a reply to a question is an answer, also handled there.
+ * the press arrives, and a reply to a question is an answer, also handled there. The one waiting question comes before a
+ * recent log task (ticket 43): a typed "no" to "Is this your body weight?" must answer the question, not amend the weight
+ * logged a minute before.
  */
 
 export interface BindingFacts {
@@ -30,7 +32,7 @@ export function bind(facts: BindingFacts): Binding {
 	if (second !== undefined) return { rule: "several", tasks: replies };
 	if (only !== undefined) return { rule: "reply", task: only };
 	if (facts.command !== undefined) return { rule: "command", command: facts.command };
-	if (facts.recentLog !== undefined) return { rule: "recent", task: facts.recentLog };
 	if (facts.waiting !== undefined) return { rule: "answer", task: facts.waiting.task, question: facts.waiting.question };
+	if (facts.recentLog !== undefined) return { rule: "recent", task: facts.recentLog };
 	return { rule: "read" };
 }

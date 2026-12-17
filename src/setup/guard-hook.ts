@@ -90,8 +90,31 @@ function namedPath(call: Call): string | undefined {
 	return typeof raw === "string" && raw !== "" ? raw : undefined;
 }
 
+/**
+ * Whether a URL's host means this Mac: localhost and its subdomains, 127.0.0.0/8, 0.0.0.0, and IPv6 loopback, unspecified
+ * and IPv4-mapped loopback. The URL parser already writes other forms (127.1, 0x7f000001, [0:0::1]) in one of these. A
+ * name that only DNS resolves to this Mac is not caught here (U).
+ */
+export function isLoopback(hostname: string): boolean {
+	const host = hostname.replace(/\.$/, "");
+	if (host === "localhost" || host.endsWith(".localhost")) return true;
+	if (/^127\.\d+\.\d+\.\d+$/.test(host) || host === "0.0.0.0") return true;
+	return host === "[::1]" || host === "[::]" || host.startsWith("[::ffff:7f") || host.startsWith("[::ffff:127.");
+}
+
+/** A WebFetch may go anywhere except a private port on this Mac. An unreadable URL is refused. */
+function fetchVerdict(payload: Record<string, unknown>, privatePorts: readonly number[]): Verdict {
+	const input = isRecord(payload.tool_input) ? payload.tool_input : {};
+	const url = typeof input.url === "string" && URL.canParse(input.url) ? new URL(input.url) : undefined;
+	if (url === undefined) return refuse("WebFetch refused: the URL is missing or does not parse");
+	const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+	if (isLoopback(url.hostname) && privatePorts.includes(port)) return refuse(`WebFetch refused: port ${port} is private`);
+	return { allowed: true };
+}
+
 /** Decides one hook payload. `workRoot` is the absolute path of ~/AI_Work. Anything unexpected is refused. */
-export function decide(payload: unknown, workRoot: string): Verdict {
+export function decide(payload: unknown, workRoot: string, privatePorts: readonly number[] = []): Verdict {
+	if (isRecord(payload) && payload.tool_name === "WebFetch") return fetchVerdict(payload, privatePorts);
 	const parsed = callOf(payload);
 	if ("verdict" in parsed) return parsed.verdict;
 	const { call } = parsed;
@@ -104,13 +127,21 @@ export function decide(payload: unknown, workRoot: string): Verdict {
 	return { allowed: true };
 }
 
+/** The private ports the hook was given after the folder. Anything that is not a port number throws, so the call is blocked. */
+function portsOf(args: readonly string[]): number[] {
+	return args.map((arg) => {
+		if (!/^\d+$/.test(arg)) throw new Error("the hook was given a port that is not a number");
+		return Number(arg);
+	});
+}
+
 /** The exit code for one call, and the line for stderr when it is refused. Any error it doesn't expect is left to the caller. */
 export function hookExit(argv: readonly string[], stdin: () => string): { code: number; message?: string } {
 	const workRoot = argv[0];
 	if (workRoot === undefined || !isAbsolute(workRoot)) {
 		return { code: 2, message: "private-ai: the hook was started without the ~/AI_Work folder" };
 	}
-	const verdict = decide(JSON.parse(stdin()) as unknown, workRoot);
+	const verdict = decide(JSON.parse(stdin()) as unknown, workRoot, portsOf(argv.slice(1)));
 	return verdict.allowed ? { code: 0 } : { code: 2, message: `private-ai: ${verdict.reason}` };
 }
 

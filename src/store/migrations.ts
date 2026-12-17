@@ -167,6 +167,55 @@ CREATE TABLE notes (
   at TEXT NOT NULL
 ) STRICT;
 `,
+`
+-- The text of each context part, by its version (the hash of the text), so a past context can be rebuilt (ticket 42).
+CREATE TABLE context_texts (
+  hash TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (label IN ('private', 'public')),
+  text TEXT NOT NULL,
+  first_at TEXT NOT NULL
+) STRICT;
+`,
+`
+-- The pairing (ticket 46): the paired chat and any open code. One row; the code is kept only as a salted hash.
+CREATE TABLE pairing (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  chat_id INTEGER,
+  salt TEXT,
+  hash TEXT,
+  expires_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0
+) STRICT;
+`,
+`
+-- The outputs of each plan step (ticket 40). A step saved here does not run its op again.
+CREATE TABLE step_results (
+  task_id TEXT NOT NULL,
+  step_id TEXT NOT NULL,
+  output TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (task_id, step_id)
+) STRICT;
+`,
+`
+-- The side effects of each step (ticket 41). An effect is keyed by its task, step and number in the step; a step that runs again
+-- skips the effects recorded here.
+CREATE TABLE effects (
+  task_id TEXT NOT NULL,
+  step_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  result TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (task_id, step_id, n)
+) STRICT;
+`,
+`
+-- A weight that a later amendment changed or removed (ticket 43). A row is never edited: the task that replaced or removed it is
+-- named here, and the trend reads only rows nobody superseded.
+ALTER TABLE weights ADD COLUMN superseded_by TEXT REFERENCES tasks (id);
+`,
 ];
 
 /**

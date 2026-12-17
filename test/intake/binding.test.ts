@@ -20,11 +20,15 @@ describe("the binding rules, in order", () => {
 		});
 	});
 
-	it("rule 4: a message within the window of a log task goes to that task, before a waiting question", () => {
-		expect(bind({ recentLog: "5", waiting: { question: 1, task: "3" } })).toEqual({ rule: "recent", task: "5" });
+	it("rule 5: a message within the window of a log task goes to that task", () => {
+		expect(bind({ recentLog: "5" })).toEqual({ rule: "recent", task: "5" });
 	});
 
-	it("rule 5: the one waiting question gets the message", () => {
+	it("the one waiting question gets a typed message before a recent log task (ticket 43)", () => {
+		expect(bind({ recentLog: "5", waiting: { question: 1, task: "3" } })).toEqual({ rule: "answer", task: "3", question: 1 });
+	});
+
+	it("rule 4: the one waiting question gets the message", () => {
 		expect(bind({ waiting: { question: 1, task: "3" } })).toEqual({ rule: "answer", task: "3", question: 1 });
 	});
 

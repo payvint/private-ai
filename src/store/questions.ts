@@ -28,6 +28,11 @@ export function questionLog(db: DatabaseSync): QuestionLog {
 	};
 }
 
+/** How many questions a task has asked, answered or not. A phase after a question uses it to tell its visits apart. */
+export function questionsAsked(db: DatabaseSync, task: TaskRef): number {
+	return number(db.prepare("SELECT COUNT(*) AS n FROM questions WHERE task_id = ?").get(String(task)), "n");
+}
+
 /** How many questions of a task are still open (asked, not answered). */
 export function openQuestions(db: DatabaseSync, task: TaskRef): number {
 	return number(

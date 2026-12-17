@@ -4,7 +4,8 @@
  */
 import { startTicker, type Ticker } from "../core/ticker.ts";
 import { errorCode } from "../channels/telegram/api.ts";
-import { pairedChat, readSettings } from "../channels/telegram/pairing.ts";
+import { pairedChat } from "../channels/telegram/pairing.ts";
+import { readPairing } from "../store/pairing.ts";
 import { sendQuestion, type Routes } from "../channels/telegram/route.ts";
 import type { AppLog } from "../log/app-log.ts";
 import { originOf } from "../store/origins.ts";
@@ -22,14 +23,13 @@ export async function sweepQuestions(routes: Routes, chatId: number): Promise<nu
 }
 
 /** Sends the questions to the paired chat, when one is paired. Returns how many were sent (none when no chat is paired). */
-export async function sweepPaired(routes: Routes, settingsPath: string): Promise<number> {
-	const chatId = pairedChat(readSettings(settingsPath));
+export async function sweepPaired(routes: Routes): Promise<number> {
+	const chatId = pairedChat(readPairing(routes.db));
 	return chatId === undefined ? 0 : sweepQuestions(routes, chatId);
 }
 
 export interface SweepOptions {
 	routes: Routes;
-	settingsPath: string;
 	log: AppLog;
 	everyMs: number;
 }
@@ -41,7 +41,7 @@ export interface SweepOptions {
 export function startSweeper(options: SweepOptions): Ticker {
 	return startTicker({
 		everyMs: options.everyMs,
-		tick: () => sweepPaired(options.routes, options.settingsPath),
+		tick: () => sweepPaired(options.routes),
 		onError: (error) => options.log.write({ level: "warn", component: "intake", code: errorCode(error) }),
 	});
 }

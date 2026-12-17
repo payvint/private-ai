@@ -13,6 +13,10 @@ export interface InstallRoots {
 	aiWork: string;
 	outbox: string;
 	live: string;
+	/** ~/PrivateAI/tmp: the service's temporary folder (TMPDIR). */
+	tmp: string;
+	/** The Claude steps root, which must already exist: its real path goes into the profile. */
+	claudeSteps: string;
 	/** ~/PrivateAI/data/logs, where launchd writes the host's output. */
 	logs: string;
 	/** ~/Library/LaunchAgents. */
@@ -46,6 +50,7 @@ export function renderServiceFiles(roots: InstallRoots): { profile: string; plis
 	const profile = renderProfile({
 		aiWork: realpathSync(roots.aiWork),
 		outbox: realpathSync(roots.outbox),
+		claudeSteps: realpathSync(roots.claudeSteps),
 		guarded: [profilePath, plistPath],
 	});
 	const current = join(roots.live, CONFIG.folders.releases, CONFIG.folders.currentRelease);
@@ -55,7 +60,7 @@ export function renderServiceFiles(roots: InstallRoots): { profile: string; plis
 		program,
 		workingDirectory: current,
 		logDirectory: roots.logs,
-		environment: { HOME: roots.home, USER: roots.user },
+		environment: { HOME: roots.home, USER: roots.user, TMPDIR: roots.tmp },
 	});
 	return { profile, plist, profilePath, plistPath };
 }

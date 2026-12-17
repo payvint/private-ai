@@ -62,11 +62,36 @@ export function weightAt(distance: number): number {
 	return 1 / Math.log2(2 + distance);
 }
 
-/** The words on each side of a draft's number, within its clause. */
-function sidesOf(text: string, found: string): Sides {
-	const clause = text.split(CLAUSE_BREAK).find((piece) => piece.includes(found)) ?? text;
-	const at = clause.indexOf(found);
-	return { before: wordsOf(clause.slice(0, at)).reverse(), after: wordsOf(clause.slice(at + found.length)) };
+/** Whether a place in the text is inside a longer number: right after a digit, or after the point or comma of a decimal ("2,5"). */
+function insideNumber(text: string, at: number): boolean {
+	const before = text[at - 1] ?? "";
+	return /\d/u.test(before) || (/[.,]/u.test(before) && /\d/u.test(text[at - 2] ?? ""));
+}
+
+/** Where a draft's text starts: the first place at or after the cursor that is not part of a longer number, or -1. */
+function locate(text: string, found: string, cursor: number): number {
+	for (let at = text.indexOf(found, cursor); at >= 0; at = text.indexOf(found, at + 1)) {
+		if (!insideNumber(text, at)) return at;
+	}
+	return -1;
+}
+
+/** The words on each side of a draft's number, within its clause. A draft that is not found scores the whole text. */
+function sidesIn(text: string, start: number, length: number): Sides {
+	if (start < 0) return { before: [], after: wordsOf(text) };
+	let from = 0;
+	let to = text.length;
+	for (const hit of text.matchAll(new RegExp(CLAUSE_BREAK.source, "giu"))) {
+		const index = hit.index ?? 0;
+		if (index + hit[0].length <= start) from = index + hit[0].length;
+		else if (index >= start + length) {
+			to = index;
+			break;
+		}
+	}
+	const clause = text.slice(from, to);
+	const at = start - from;
+	return { before: wordsOf(clause.slice(0, at)).reverse(), after: wordsOf(clause.slice(at + length)) };
 }
 
 /** The nearest word of a list on either side of the number, or none is near. */
@@ -101,11 +126,14 @@ function kindsOf(lists: WordLists, points: ScorePoints): Kind[] {
 	];
 }
 
-/** Scores each draft in the message. A draft is a candidate when its score is at least the cut-off. */
+/** Scores each draft in the message, each from its own place in the text. A draft is a candidate when its score is at least the cut-off. */
 export function scoreDrafts(text: string, drafts: readonly DraftWeight[], lists: WordLists, points: ScorePoints): ScoredDraft[] {
 	const kinds = kindsOf(lists, points);
+	let cursor = 0;
 	return drafts.map((draft) => {
-		const { score, matched } = scoreOf(sidesOf(text, draft.text), kinds);
+		const start = locate(text, draft.text, cursor);
+		if (start >= 0) cursor = start + draft.text.length;
+		const { score, matched } = scoreOf(sidesIn(text, start, draft.text.length), kinds);
 		return { ...draft, score: Math.round(score * 100) / 100, candidate: score >= points.candidateAt, matched };
 	});
 }

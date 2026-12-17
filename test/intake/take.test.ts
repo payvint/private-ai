@@ -16,7 +16,13 @@ const NOW = Date.parse(AT);
 const MINUTE = 60_000;
 
 const kind = (name: string) => ({ name, version: 1, first: "start", phases: {} }) as unknown as Kind;
-const kinds: Kinds = { reading: kind("reading"), trend: kind("trend") };
+const amendKind = kind("weight-amend");
+const kinds: Kinds = {
+	reading: kind("reading"),
+	trend: kind("trend"),
+	weight: kind("weight"),
+	amends: { "weight@1": amendKind, "weight-amend@1": amendKind },
+};
 
 /** A runtime that records what it was asked to start and answer; a refused answer is the outcome given. */
 function recordingRuntime(outcome: AnswerResult = "delivered") {
@@ -43,7 +49,7 @@ function recordingRuntime(outcome: AnswerResult = "delivered") {
 }
 
 function message(overrides: Partial<Inbound> = {}): Inbound {
-	return { chatId: 1, messageId: 10, text: "hello", command: undefined, replyTo: undefined, ...overrides };
+	return { chatId: 1, messageId: 10, text: "hello", command: undefined, replyTo: undefined, sentAt: AT, ...overrides };
 }
 
 describe("taking a message: the binding rules and where each one sends the message", () => {
@@ -193,26 +199,54 @@ describe("taking a message: the binding rules and where each one sends the messa
 		expect(quiet.answers).toEqual([{ task: 4, question: 2, text: "second" }]);
 	});
 
-	it("a log task asked within the window gets the next message, when its kind is a log kind", async () => {
-		const logKinds = CONFIG.intake.logKinds as string[];
-		logKinds.push("logged");
-		try {
-			seedTask("9", 6);
-			db.prepare("UPDATE task_messages SET kind = 'logged' WHERE task_id = '9'").run();
-			const recorder = recordingRuntime();
-			await take(depsWith(recorder.runtime), kinds, message({ text: "more" }));
-			expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "recent", task: "9" } } }]);
-			expect(decisionRows()).toEqual([{ task: "9", rule: "recent" }]);
-		} finally {
-			logKinds.length = 0;
-		}
+	/** A task started as a kind, such as "weight@1", with its origin message. */
+	function seedKind(id: string, label: string, messageId: number, at = AT): void {
+		createTask(db, { id, plan: { kind: label }, at });
+		recordMessage(db, { chatId: 1, messageId, task: id, role: "origin", kind: label, at });
+	}
+
+	it("a reply to a weight's reply starts an amendment of that weight, with the follow-up as its origin", async () => {
+		seedKind("7", "weight@1", 5);
+		recordMessage(db, { chatId: 1, messageId: 6, task: "7", role: "reply", at: AT });
+		const recorder = recordingRuntime();
+		await take(depsWith(recorder.runtime), kinds, message({ text: "no, 72.0", messageId: 11, replyTo: 6 }));
+		expect(recorder.started).toEqual([
+			{ kind: "weight-amend", input: { chatId: 1, messageId: 11, text: "no, 72.0", sentAt: AT, amends: "7", rule: "reply" } },
+		]);
+		expect(decisionRows()).toEqual([{ task: "7", rule: "reply" }]);
+		const origin = db.prepare("SELECT role, kind FROM task_messages WHERE message_id = 11").get();
+		expect(origin).toEqual({ role: "origin", kind: "weight-amend@1" });
 	});
 
-	it("with no log kinds set, no log task takes the message", async () => {
-		seedTask("9", 6);
-		db.prepare("UPDATE task_messages SET kind = 'logged' WHERE task_id = '9'").run();
+	it("a reply to a trend's reply is read as a new message, since a trend has no amendment", async () => {
+		seedKind("7", "trend@2", 5);
+		recordMessage(db, { chatId: 1, messageId: 6, task: "7", role: "reply", at: AT });
+		const recorder = recordingRuntime();
+		await take(depsWith(recorder.runtime), kinds, message({ text: "no, 72.0", messageId: 11, replyTo: 6 }));
+		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply", task: "7" } } }]);
+	});
+
+	it("a message within the window after a weight task is an amendment of it, when its kind is amendable", async () => {
+		seedKind("9", "weight@1", 6);
+		const recorder = recordingRuntime();
+		await take(depsWith(recorder.runtime), kinds, message({ text: "no, 72.0", messageId: 12 }));
+		expect(recorder.started).toMatchObject([{ kind: "weight-amend", input: { amends: "9" } }]);
+		expect(decisionRows()).toEqual([{ task: "9", rule: "recent" }]);
+	});
+
+	it("a message after the window, or after a task whose kind does not amend, is read as a new message", async () => {
+		seedKind("9", "weight@1", 6, new Date(NOW - 11 * MINUTE).toISOString());
+		seedKind("10", "trend@2", 7);
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "more" }));
 		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "read" } } }]);
+	});
+
+	it("a task with no kind in its plan is never amended", async () => {
+		seedTask("9", 6);
+		db.prepare("UPDATE task_messages SET kind = 'weight@1' WHERE task_id = '9'").run();
+		const recorder = recordingRuntime();
+		await take(depsWith(recorder.runtime), kinds, message({ text: "more", messageId: 11, replyTo: 6 }));
+		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply", task: "9" } } }]);
 	});
 });

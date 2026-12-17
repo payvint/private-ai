@@ -1,7 +1,7 @@
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TelegramError } from "../../../src/channels/telegram/api.ts";
-import { pairChat, readSettings, startPairing } from "../../../src/channels/telegram/pairing.ts";
+import { pairChat, startPairing } from "../../../src/channels/telegram/pairing.ts";
+import { readPairing } from "../../../src/store/pairing.ts";
 import { type Poller, type PollOptions, startPoller } from "../../../src/channels/telegram/poll.ts";
 import type { TgUpdate } from "../../../src/channels/telegram/types.ts";
 import { nextOffset, pendingRows } from "../../../src/channels/telegram/store.ts";
@@ -14,13 +14,11 @@ describe("the poller", () => {
 	let t: ReturnType<typeof testDatabase>;
 	let api: FakeTelegram;
 	let log: ReturnType<typeof fakeLog>;
-	let settingsPath: string;
 
 	beforeEach(() => {
 		t = testDatabase();
 		api = new FakeTelegram();
 		log = fakeLog();
-		settingsPath = join(t.folder, "config", "settings.json");
 	});
 	afterEach(() => t.remove());
 
@@ -28,7 +26,6 @@ describe("the poller", () => {
 		return {
 			api,
 			db: t.db,
-			settingsPath,
 			now: NOW,
 			log,
 			timeoutSeconds: 0,
@@ -41,7 +38,7 @@ describe("the poller", () => {
 		};
 	}
 
-	const paired = () => pairChat(settingsPath, 1);
+	const paired = () => pairChat(t.db, 1);
 
 	it("saves each update, handles them in order, and confirms the offset on the next call", async () => {
 		paired();
@@ -162,10 +159,10 @@ describe("the poller", () => {
 	});
 
 	it("a wrong try from a stranger while a code is open is counted", async () => {
-		startPairing(settingsPath, NOW());
+		startPairing(t.db, NOW());
 		const poller = startPoller(options(async () => undefined));
 		api.push(textUpdate(3, 999, "guess"));
-		await waitFor(() => readSettings(settingsPath).telegram?.pending?.attempts === 1);
+		await waitFor(() => readPairing(t.db).pending?.attempts === 1);
 		await poller.stop();
 	});
 

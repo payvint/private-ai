@@ -14,7 +14,6 @@ describe("paths", () => {
 		expect(p.logs).toBe("/Users/you/PrivateAI/data/logs");
 		expect(p.inbox).toBe("/Users/you/PrivateAI/data/inbox");
 		expect(p.config).toBe("/Users/you/PrivateAI/config");
-		expect(p.settings).toBe("/Users/you/PrivateAI/config/settings.json");
 		expect(p.outbox).toBe("/Users/you/AI_Work/private-ai-live/outbox");
 		expect(p.ollamaUrl).toBe("http://127.0.0.1:11434");
 	});
@@ -23,9 +22,12 @@ describe("paths", () => {
 		const p = paths({ PRIVATE_AI_ROOT: "/tmp/a", PRIVATE_AI_OUTBOX: "/tmp/b", PRIVATE_AI_OLLAMA_URL: "https://127.0.0.1:1" }, "/Users/you");
 		expect(p.root).toBe("/tmp/a");
 		expect(p.database).toBe("/tmp/a/data/private-ai.db");
-		expect(p.settings).toBe("/tmp/a/config/settings.json");
 		expect(p.outbox).toBe("/tmp/b");
 		expect(p.ollamaUrl).toBe("https://127.0.0.1:1");
+	});
+
+	it("takes the temporary folder from the environment", () => {
+		expect(paths({ PRIVATE_AI_TMP: "/tmp/t" }, "/Users/you").tmp).toBe("/tmp/t");
 	});
 
 	it("treats an empty variable as unset", () => {

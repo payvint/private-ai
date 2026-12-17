@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { type Body, decide } from "../../../src/channels/telegram/ingest.ts";
-import { newPairing, type Settings } from "../../../src/channels/telegram/pairing.ts";
+import { newPairing } from "../../../src/channels/telegram/pairing.ts";
+import type { Pairing } from "../../../src/store/pairing.ts";
 import { callbackUpdate, textUpdate } from "./fakes.ts";
 
 const NOW = new Date("2026-12-14T10:00:00.000Z");
-const PAIRED: Settings = { telegram: { chatId: 1 } };
+const PAIRED: Pairing = { chatId: 1 };
 
 function parsed(body: string): Body {
 	return JSON.parse(body) as Body;
@@ -47,7 +48,7 @@ describe("deciding what to save", () => {
 
 	it("the open code, sent by a chat not yet paired, is saved as a pairing row", () => {
 		const { code, record } = newPairing(NOW);
-		const decision = decide(textUpdate(16, 77, code), { telegram: { pending: record } }, NOW);
+		const decision = decide(textUpdate(16, 77, code), { pending: record }, NOW);
 		expect(decision.row.handled).toBe(false);
 		expect(decision.attempt).toBe(false);
 		expect(parsed(decision.row.body)).toEqual({ kind: "pair", chatId: 77, messageId: 16 });
@@ -55,7 +56,7 @@ describe("deciding what to save", () => {
 
 	it("a wrong text from a chat not yet paired is ignored and counts as a try", () => {
 		const { record } = newPairing(NOW);
-		expect(decide(textUpdate(17, 77, "wrong"), { telegram: { pending: record } }, NOW)).toEqual({
+		expect(decide(textUpdate(17, 77, "wrong"), { pending: record }, NOW)).toEqual({
 			row: { updateId: 17, body: "", handled: true },
 			attempt: true,
 		});
@@ -63,7 +64,7 @@ describe("deciding what to save", () => {
 
 	it("a button press from a chat not yet paired counts as a try, and its code is not matched", () => {
 		const { record } = newPairing(NOW);
-		const decision = decide(callbackUpdate(18, 77, "a:1:0"), { telegram: { pending: record } }, NOW);
+		const decision = decide(callbackUpdate(18, 77, "a:1:0"), { pending: record }, NOW);
 		expect(decision.attempt).toBe(true);
 		expect(decision.row.body).toBe("");
 	});
@@ -71,7 +72,7 @@ describe("deciding what to save", () => {
 	it("an expired code is not matched, and nothing counts", () => {
 		const { code, record } = newPairing(NOW);
 		const later = new Date(Date.parse(record.expiresAt));
-		expect(decide(textUpdate(19, 77, code), { telegram: { pending: record } }, later)).toEqual({
+		expect(decide(textUpdate(19, 77, code), { pending: record }, later)).toEqual({
 			row: { updateId: 19, body: "", handled: true },
 			attempt: false,
 		});

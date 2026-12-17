@@ -5,6 +5,6 @@
 		{ "name": "lint", "run": "npx biome lint --error-on-warnings ." }
 	],
 	"include": ["src/**/*.ts"],
-	"mutate": ["src/config.ts", "src/privacy/**/*.ts", "src/intake/**/*.ts", "src/models/gateway.ts"],
+	"mutate": ["src/config.ts", "src/core/plan.ts", "src/privacy/**/*.ts", "src/intake/**/*.ts", "src/models/gateway.ts"],
 	"thresholds": { "crap": 10, "coverage": 90, "mutation": 90 }
 }

@@ -13,6 +13,14 @@ export interface Item {
 	text: string;
 }
 
+/** The text of one part of a request, with its version (the hash of the text) and its label. */
+export interface PartText {
+	version: string;
+	name: string;
+	label: string;
+	text: string;
+}
+
 export interface Tokens {
 	input?: number;
 	output?: number;
@@ -37,6 +45,8 @@ export interface StepRequest {
 	temperature?: number;
 	/** The manifest of the context the items were built from, kept with the call record. */
 	manifest?: unknown;
+	/** The text of each part of the context, stored by the gateway with the manifest. */
+	texts?: readonly PartText[];
 }
 
 export type Outcome =

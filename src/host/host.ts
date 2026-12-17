@@ -44,6 +44,7 @@ export function hostOptions(release: string, version: string, home: string = hom
 			adopted: join(p.data, CONFIG.files.adopted),
 			outbox: p.outbox,
 			agent: join(p.data, CONFIG.folders.agent),
+			tmp: p.tmp,
 		},
 		release,
 		version,
@@ -56,7 +57,7 @@ export function hostOptions(release: string, version: string, home: string = hom
 		now: () => new Date(),
 		intake: (context) => telegramIntake(context, p),
 		// The gateway is built on the first model step, so a host that runs none needs no Claude sign-in.
-		workflows: (host) => workflowsOf(host, () => productionGateway(host.db, host.log, host.inLane)),
+		workflows: (host) => workflowsOf(host, () => productionGateway(host.db, host.log, host.inLane, release)),
 	};
 }
 

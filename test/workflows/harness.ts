@@ -24,6 +24,8 @@ export interface Harness {
 	workflows: Workflows;
 	runtime: () => Runtime;
 	advance: (ms: number) => Promise<void>;
+	/** Opens a new runtime over the same storage, as a restart does. The old one is dropped, not closed: closing it closes the storage. */
+	reopen: () => Promise<void>;
 	sweep: () => Promise<number>;
 	message: (messageId: number, text: string | undefined, extra?: Partial<Inbound>) => Inbound;
 	decisions: (kind: string) => Array<{ task: string | null; detail: Record<string, unknown> }>;
@@ -37,9 +39,10 @@ export function part(kind: string, text: string, extra: Record<string, unknown> 
 
 /**
  * The workflows on a real runtime over a temporary database, with a recording chat. The local model answers in order from the
- * replies given, or is the given client (the eval runs the real one, scripts/eval-intake.ts).
+ * replies given, or is the given client (the eval runs the real one, scripts/eval-intake.ts). `zone` is the local day's zone
+ * (default: the Mac's).
  */
-export async function harness(replies: Array<object | string> | LocalClient): Promise<Harness> {
+export async function harness(replies: Array<object | string> | LocalClient, zone?: string): Promise<Harness> {
 	const scratch = testDatabase();
 	const db = scratch.db;
 	const chat = fakeChat();
@@ -51,11 +54,16 @@ export async function harness(replies: Array<object | string> | LocalClient): Pr
 		return open;
 	};
 	const workflows = workflowsOf(
-		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime },
+		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone },
 		() => gatewayFor(db, model.local, () => new Date(timer.now())),
 	);
-	open = await openRuntime(new MemoryStorage(), { kinds: [...workflows.kinds], questions: questionLog(db), clock: timer.clock });
+	const storage = new MemoryStorage();
+	const start = () => openRuntime(storage, { kinds: [...workflows.kinds], questions: questionLog(db), clock: timer.clock });
+	open = await start();
 	return {
+		reopen: async () => {
+			open = await start();
+		},
 		db,
 		sent: chat.sent,
 		reactions: chat.reactions,
@@ -64,8 +72,8 @@ export async function harness(replies: Array<object | string> | LocalClient): Pr
 		runtime: () => runtime(),
 		advance: timer.advance,
 		sweep: () =>
-			sweepQuestions({ api: chat.api, db, runtime: runtime(), settingsPath: "", photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined }, 1),
-		message: (messageId, text, extra = {}) => ({ chatId: 1, messageId, text, command: undefined, replyTo: undefined, ...extra }),
+			sweepQuestions({ api: chat.api, db, runtime: runtime(), photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined }, 1),
+		message: (messageId, text, extra = {}) => ({ chatId: 1, messageId, text, command: undefined, replyTo: undefined, sentAt: new Date(timer.now()).toISOString(), ...extra }),
 		decisions: (kind) =>
 			db.prepare("SELECT task_id, detail FROM decisions WHERE kind = ? ORDER BY id").all(kind).map((row) => ({
 				task: row.task_id === null ? null : String(row.task_id),

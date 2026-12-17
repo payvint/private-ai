@@ -18,6 +18,7 @@ import type { Ports } from "../workflows/deps.ts";
 import { noWorkflows, type Workflows, type WorkflowHost } from "../workflows/index.ts";
 import { type NotesHost, startNotes, stepStarted } from "../workflows/notes.ts";
 import { openDatabase } from "../store/database.ts";
+import { privateFolder } from "../store/files.ts";
 import { questionLog } from "../store/questions.ts";
 import { adoptRelease } from "./adopt.ts";
 import { writeLocalModelFiles } from "./agent-files.ts";
@@ -39,6 +40,8 @@ export interface HostPaths {
 	outbox: string;
 	/** The local model's folder: its files are written here at start. */
 	agent: string;
+	/** The service's temporary folder (TMPDIR in its launchd entry), made at start if it is missing. */
+	tmp: string;
 }
 
 /** What an intake gets from the host, once the database and the task runtime are open. */
@@ -128,7 +131,9 @@ async function waitIdle(lanes: ReturnType<typeof productionLanes>, timeoutMs: nu
 
 export async function startHost(options: HostOptions): Promise<RunningHost> {
 	const p = options.paths;
-	const rawLog: AppLog = openAppLog({ dir: p.logs, now: options.now, keepDays: options.keepDays });
+	const rawLog: AppLog = openAppLog({ dir: p.logs, outbox: p.outbox, now: options.now, keepDays: options.keepDays });
+	// The service's temporary folder (TMPDIR in its launchd entry) is made again if it was removed.
+	privateFolder(p.tmp);
 	const ring = new ErrorRing();
 	const log = recordingLog(rawLog, ring, () => options.now());
 	const startedAt = options.now();
@@ -172,6 +177,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 			exclusive: () => lanes.isExclusive(),
 			night: () => isNight(p.live),
 			config: CONFIG.notes,
+			stepOf: workflows.stepOf,
 		};
 		const notes = startNotes(notesHost, CONFIG.notes.sweepMs);
 		onStepStarted = (task) => stepStarted(notesHost, task);

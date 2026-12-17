@@ -3,17 +3,16 @@
  * both; the local model only phrases the reply, and the reply's numbers are checked against the facts code gives.
  */
 import { CONFIG } from "../config.ts";
-import type { Kind, PhaseContext } from "../core/runtime/types.ts";
-import { weightsSince } from "../store/weights.ts";
 import type { Bound } from "./bound.ts";
-import { type Message, say, summarize, type WorkflowDeps, mark } from "./deps.ts";
-import { replyFor } from "./reply.ts";
+import type { Message } from "./deps.ts";
 import { fill, formatKg, signed } from "./text.ts";
 
 export interface TrendInput extends Message {
 	/** The words that asked, such as "how's my weight going?". */
 	text: string;
 	bound?: Bound;
+	/** When you sent the words, as an ISO string. The window counts back from it. */
+	sentAt?: string;
 }
 
 export interface Point {
@@ -26,8 +25,6 @@ export interface Trend {
 	average?: number;
 	change?: number;
 }
-
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 
@@ -50,33 +47,4 @@ export function trendFacts(trend: Trend, days: number): string[] {
 	const lines = [fill(CONFIG.weight.averageLine, { days, average: formatKg(trend.average), count: trend.count })];
 	if (trend.change !== undefined) lines.push(fill(CONFIG.weight.changeLine, { change: signed(trend.change) }));
 	return lines;
-}
-
-export function trendKind(deps: WorkflowDeps): Kind {
-	return {
-		name: "trend",
-		version: 1,
-		first: "reply",
-		phases: {
-			reply: async (context: PhaseContext) => {
-				const input = context.input as TrendInput;
-				const days = CONFIG.weight.trendDays;
-				const since = new Date(deps.now().getTime() - days * MS_PER_DAY).toISOString();
-				const trend = trendOf(weightsSince(deps.db, since), since);
-				const text = await replyFor(deps, {
-					task: context.task,
-					workflow: "trend",
-					chatId: input.chatId,
-					messageId: input.messageId,
-					facts: trendFacts(trend, days),
-					brief: input.text,
-				});
-				await say(deps, context.task, input, text);
-				await mark(deps, input, CONFIG.telegram.reactions.success);
-				const body = [`Weights in the last ${days} days: ${trend.count}.`, `Average: ${trend.average ?? "none"}.`, `Reply: ${text}`].join("\n");
-				summarize(deps, context.task, body);
-				return { move: "finish", result: "trend" };
-			},
-		},
-	};
 }

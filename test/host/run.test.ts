@@ -9,7 +9,7 @@ import { switchCurrent } from "../../src/host/release.ts";
 import { type HostOptions, type HostPaths, startHost } from "../../src/host/run.ts";
 import { openDatabase } from "../../src/store/database.ts";
 import { privateFolder } from "../../src/store/files.ts";
-import { scratchFolder } from "../helpers.ts";
+import { modeOf, scratchFolder } from "../helpers.ts";
 
 const RELEASE = "20261214000000-0.1.0";
 const OTHER = "20261215000000-0.1.0";
@@ -39,6 +39,7 @@ beforeEach(() => {
 		adopted: join(data, CONFIG.files.adopted),
 		outbox,
 		agent: join(data, CONFIG.folders.agent),
+		tmp: join(scratch.path, "PrivateAI", "tmp"),
 	};
 });
 
@@ -90,6 +91,7 @@ describe("the service's run", () => {
 		const running = await startHost(options());
 		expect(existsSync(paths.adopted)).toBe(true);
 		expect(existsSync(paths.database)).toBe(true);
+		expect(modeOf(paths.tmp)).toBe(0o700);
 		expect(statusMode()).toBe("claude");
 		running.stop();
 		await expect(running.stopped).resolves.toBe("requested");

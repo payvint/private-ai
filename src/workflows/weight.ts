@@ -1,11 +1,10 @@
 /**
  * The weight you log (architecture, section 11). A weight is stored once per task, in kilograms: a weight in pounds is converted
- * with the factor in config.json. The reading stores it, and says it in the reading's one reply.
+ * with the factor in config.json. The weight plan stores it through the effects (ticket 41) and replies on its own (ticket 40).
  */
 import { CONFIG } from "../config.ts";
 import type { TaskRef } from "../core/runtime/types.ts";
 import type { Unit } from "../intake/reading-schema.ts";
-import { recordWeight } from "../store/weights.ts";
 import { summarize, type WorkflowDeps } from "./deps.ts";
 import { formatKg } from "./text.ts";
 
@@ -20,14 +19,11 @@ function summaryOf(kg: string, at: string): string {
 }
 
 /**
- * Stores a weight for a task, and closes its summary. Returns the kilograms as a reply says them. A second call for the same task
- * stores nothing.
+ * Closes a task's weight, measured at `at`: writes its summary to memory, and returns the kilograms as a reply says them. The
+ * summary is written once per task, so a close that runs again does nothing new. The weight row is written by the effects.
  */
-export function storeWeight(deps: WorkflowDeps, task: TaskRef, value: number, unit: Unit): string {
-	const at = deps.now().toISOString();
-	const kilos = kgOf(value, unit);
-	recordWeight(deps.db, { task: String(task), at, kg: kilos });
-	const kg = formatKg(kilos);
+export function closeWeight(deps: WorkflowDeps, task: TaskRef, value: number, unit: Unit, at: string): string {
+	const kg = formatKg(kgOf(value, unit));
 	summarize(deps, task, summaryOf(kg, at));
 	return kg;
 }
