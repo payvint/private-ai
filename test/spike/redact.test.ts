@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLog, type LogRecord, redactHeaders } from "../../scripts/spike/redact.ts";
+import { checkLog, type LogRecord, planSignIn, redactHeaders } from "../../scripts/spike/redact.ts";
 
 /** Made-up expectations: the tests check the logic, not the spike's real prompt. */
 const EXPECT = {
@@ -83,5 +83,14 @@ describe("checkLog", () => {
 	it("skips a forbidden text that is empty, which would match everything", () => {
 		const findings = checkLog(clean, { ...EXPECT, forbidden: [{ label: "empty", text: "" }] });
 		expect(byCheck(findings, "no-machine-detail")).toHaveLength(0);
+	});
+});
+
+describe("planSignIn", () => {
+	it("passes only when no API key is in use, which is the plan's sign-in", () => {
+		expect(planSignIn("none")).toEqual({ check: "plan-sign-in", ok: true, detail: "apiKeySource: none" });
+		expect(planSignIn("ANTHROPIC_API_KEY").ok).toBe(false);
+		expect(planSignIn("/login managed key").ok).toBe(false);
+		expect(planSignIn(undefined)).toEqual({ check: "plan-sign-in", ok: false, detail: "no message reports apiKeySource" });
 	});
 });

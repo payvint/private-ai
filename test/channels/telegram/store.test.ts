@@ -27,7 +27,7 @@ describe("the Telegram tables", () => {
 		expect(columns("telegram_updates")).toEqual(expect.arrayContaining(["handled_at", "attempts"]));
 		expect(columns("questions")).toContain("choices");
 		expect(columns("telegram_messages")).toEqual(["chat_id", "message_id", "question_id", "role"]);
-		expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+		expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
 		remove();
 	});
 

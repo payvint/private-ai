@@ -1,5 +1,5 @@
 /**
- * The service's status (architecture, section 2): the live version, uptime, the lanes, recent errors as codes, and the mode.
+ * The service's status (architecture, section 2): the live release and version, uptime, the lanes, recent errors as codes, and the mode.
  * It is written to the outbox through the public writer, so every field is public and a file that isn't public is refused.
  * It holds no message text: an error appears only as its code. `npm run status` reads it, and tolerates a file that is
  * missing, stale or half-written, since the writer is not atomic.
@@ -57,6 +57,8 @@ export interface LaneCount {
 
 export interface Status {
 	written: string;
+	/** The release folder's name, such as 20261216180042-0.1.0. Missing in a status written before the field was added. */
+	release?: string;
 	version: string;
 	startedAt: string;
 	uptimeSeconds: number;
@@ -67,6 +69,7 @@ export interface Status {
 }
 
 export interface StatusInput {
+	release: string;
 	version: string;
 	startedAt: Date;
 	now: Date;
@@ -78,6 +81,7 @@ export interface StatusInput {
 export function buildStatus(input: StatusInput): Status {
 	return {
 		written: input.now.toISOString(),
+		release: input.release,
 		version: input.version,
 		startedAt: input.startedAt.toISOString(),
 		uptimeSeconds: Math.max(0, Math.floor((input.now.getTime() - input.startedAt.getTime()) / 1000)),
@@ -85,6 +89,13 @@ export function buildStatus(input: StatusInput): Status {
 		mode: input.paused ? "paused" : "claude",
 		errors: input.errors,
 	};
+}
+
+/** The release line `npm run status` shows. A status written before the release was recorded has none, and says so. */
+export function releaseLine(status: Status): string {
+	return status.release === undefined
+		? "release not recorded: the running release is older than this line. npm run deploy records it."
+		: `release ${status.release}`;
 }
 
 /** Writes the status to the outbox. The file holds one item, labelled public, so the public writer accepts it. */

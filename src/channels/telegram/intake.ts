@@ -8,8 +8,9 @@ import { CONFIG } from "../../config.ts";
 import type { Intake, IntakeContext } from "../../host/run.ts";
 import { type Api, errorCode, telegramApi } from "./api.ts";
 import { readToken } from "./token.ts";
-import { handleRow, type Incoming, type Routes } from "./route.ts";
+import { handleRow, type Routes } from "./route.ts";
 import { startPoller } from "./poll.ts";
+import { startSweeper } from "../../intake/sweep.ts";
 
 export interface TelegramFolders {
 	config: string;
@@ -46,9 +47,10 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 		settingsPath: folders.settings,
 		photosFolder: join(folders.data, CONFIG.telegram.photosFolder),
 		maxFileBytes: CONFIG.telegram.maxFileBytes,
-		onMessage: (incoming: Incoming) =>
-			api.sendMessage(incoming.chatId, CONFIG.telegram.ackText, { replyTo: incoming.messageId }).then(() => undefined),
+		onMessage: (incoming) => context.workflows.take(incoming),
 	};
+	context.ports.notify = (chatId, text, replyTo) => api.sendMessage(chatId, text, { replyTo });
+	context.ports.react = (chatId, messageId, emoji) => api.setReaction(chatId, messageId, emoji);
 	const poller = startPoller({
 		api,
 		db: context.db,
@@ -65,10 +67,21 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 	api.setCommands(CONFIG.telegram.commands).catch((error: unknown) => {
 		log.write({ level: "warn", component: "telegram", code: errorCode(error) });
 	});
+	// The questions the tasks ask are sent from here, on an interval, to the paired chat.
+	const sweeper = startSweeper({ routes, settingsPath: folders.settings, log, everyMs: CONFIG.intake.sweepMs });
 	log.write({ level: "info", component: "telegram", code: "telegram.start" });
 	return {
-		pause: () => poller.pause(),
-		resume: () => poller.resume(),
-		stop: () => poller.stop(),
+		pause: () => {
+			sweeper.pause();
+			poller.pause();
+		},
+		resume: () => {
+			sweeper.resume();
+			poller.resume();
+		},
+		stop: async () => {
+			await poller.stop();
+			await sweeper.stop();
+		},
 	};
 }

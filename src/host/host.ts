@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { CONFIG, paths } from "../config.ts";
 import { openRuntimeFile } from "../core/runtime/durable.ts";
 import { telegramIntake } from "../channels/telegram/intake.ts";
+import { workflowsOf } from "../workflows/index.ts";
+import { productionGateway } from "../models/wire.ts";
 import { openDatabase } from "../store/database.ts";
 import { questionLog } from "../store/questions.ts";
 import { type HostOptions, type RunningHost, startHost, type StopReason } from "./run.ts";
@@ -53,6 +55,8 @@ export function hostOptions(release: string, version: string, home: string = hom
 		keepDays: CONFIG.logs.keepDays,
 		now: () => new Date(),
 		intake: (context) => telegramIntake(context, p),
+		// The gateway is built on the first model step, so a host that runs none needs no Claude sign-in.
+		workflows: (host) => workflowsOf(host, () => productionGateway(host.db, host.log, host.inLane)),
 	};
 }
 

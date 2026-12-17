@@ -21,6 +21,7 @@
 		"tasks": "tasks.db",
 		"settings": "settings.json",
 		"paused": "paused",
+		"night": "night",
 		"adopted": "adopted.json"
 	},
 	"network": {
@@ -32,12 +33,15 @@
 	},
 	"models": {
 		"local": {
-			"text": "hf.co/LiquidAI/LFM2.5-24B-A2B-GGUF:Q4_K_M",
+			"text": "gpt-oss:20b",
+			"reasoningEffort": "low",
 			"visionCandidate": "to choose (U)",
 			"contextWindow": 65536,
 			"reserveTokens": 4000,
 			"maxTokens": 16384,
-			"keepRecentTokens": 2000
+			"keepRecentTokens": 2000,
+			"checkTemperature": 0,
+			"attempts": 2
 		},
 		"claude": {
 			"spike": "haiku",
@@ -177,8 +181,12 @@
 		"pairingCodeLength": 12,
 		"pairingGroup": 4,
 		"pairingSaltBytes": 16,
-		"ackText": "Got it. No workflow is connected to this message yet.",
 		"noteText": "Noted.",
+		"reactions": {
+			"reading": "👌",
+			"success": "👍",
+			"failure": "👎"
+		},
 		"noAnswerText": "That question is already answered or is no longer open.",
 		"commentPromptText": "Reply to this message with your comment.",
 		"pairedText": "Paired. Replies will come to this chat.",
@@ -196,5 +204,57 @@
 			{ "command": "jobs", "description": "Show the scheduled jobs" },
 			{ "command": "files", "description": "Show your files" }
 		]
+	},
+	"intake": {
+		"windowMinutes": 10,
+		"answerMinutes": 60,
+		"choices": 2,
+		"score": { "weight": 2, "self": 1, "other": -4, "object": -4, "candidateAt": -1 },
+		"words": {
+			"weight": ["weight", "weigh", "weighs", "weighed", "weighing"],
+			"self": ["my", "i", "me", "mine", "today", "morning"],
+			"other": ["wife", "husband", "partner", "son", "daughter", "mum", "mom", "mother", "dad", "father", "baby", "child", "kid", "kids", "dog", "cat", "pet", "friend", "brother", "sister", "family"],
+			"object": ["bag", "tent", "parcel", "bike", "gear", "suitcase", "dumbbell", "bench", "press", "squat", "deadlift", "lift", "buy", "price", "cost", "box", "load", "bar", "plate", "sets", "reps", "camping", "trip", "luggage", "backpack"]
+		},
+		"sweepMs": 2000,
+		"logKinds": [],
+		"charsPerToken": 4,
+		"unsureText": "I'm not sure how to read this message. Which of these is it?",
+		"readFailedText": "I couldn't check that message, so nothing was logged. Please send it again.",
+		"ambiguousText": "This message became more than one part, so I can't tell which one your reply is about. Reply to one of the replies, or send a new message.",
+		"expiredText": "No answer came in time, so nothing was logged from that message.",
+		"unloggedText": "Logging {kind} is not supported yet, so nothing was saved.",
+		"questionText": "I can't answer that yet. Nothing was logged.",
+		"unreadableText": "I can only read text messages for now.",
+		"stillUnsureText": "I still can't tell what this message is, so nothing was logged. Please send it again in another way."
+	},
+	"weight": {
+		"kgPerPound": 0.45359237,
+		"trendDays": 7,
+		"storedLine": "Got it: {kg} kg today",
+		"notBodyWeightText": "That number is not your body weight, so nothing was logged.",
+		"askWeightLabel": "A body weight of {kg} kg",
+		"askOtherLabel": "Not a weight",
+		"askText": "Is this your body weight?",
+			"chooseText": "Which of these is your body weight?",
+			"chooseLabel": "{kg} kg",
+		"answerYes": ["yes", "y", "yeah", "yep"],
+		"answerNo": ["no", "n", "nope", "not mine"],
+		"clearWords": ["weight", "weighed", "weighs", "weigh", "my", "i", "is", "was", "today", "this", "morning", "now", "week", "/weight"],
+		"noneLine": "No weight in the last {days} days.",
+		"averageLine": "Average over the last {days} days: {average} kg, from {count} weights.",
+		"changeLine": "Change over that time: {change} kg."
+	},
+	"reply": {
+		"attempts": 2
+	},
+	"notes": {
+		"intervalMinutes": 10,
+		"blockedAfterSeconds": 5,
+		"sweepMs": 1000,
+		"workingText": "Still working ({minutes} min).",
+		"blockedText": "Blocked by another task. I'll get back to you when it ends.",
+		"blockedNightText": "Blocked by the nightly run. I'll get back to you when it ends.",
+		"resumedText": "Working on your task now."
 	}
 }

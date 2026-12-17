@@ -31,6 +31,18 @@ export interface Expectations {
 	forbidden: Array<{ label: string; text: string }>;
 }
 
+/**
+ * Check 1: the query signed in with your plan. Claude Code's first message names where its credential came from
+ * (`apiKeySource`). "none" means no API key: your plan's sign-in. Any other value is an API key, billed apart from the plan.
+ */
+export function planSignIn(source: string | undefined): Finding {
+	return {
+		check: "plan-sign-in",
+		ok: source === "none",
+		detail: source === undefined ? "no message reports apiKeySource" : `apiKeySource: ${source}`,
+	};
+}
+
 /** The headers without the secret ones, with their names in lower case. */
 
 /** The checks on the records of one run: the request holds our text, and nothing else of ours. */

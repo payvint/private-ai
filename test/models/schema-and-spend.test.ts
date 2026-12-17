@@ -16,9 +16,15 @@ describe("structured output", () => {
 
 	it("checks a value against its schema, and names the failing keyword, never the value", () => {
 		expect(checkAgainst(schema, { answer: "ok" })).toEqual({ ok: true, value: { answer: "ok" } });
-		const bad = checkAgainst(schema, { answer: 7, secret: "do not log" });
+		const bad = checkAgainst(schema, { answer: { nested: 7 }, secret: "do not log" });
 		expect(bad.ok).toBe(false);
 		expect(JSON.stringify(bad)).not.toContain("do not log");
+	});
+
+	it("reads a numeric string as the number the schema asks for, and still refuses one that is not a number", () => {
+		const numeric = { type: "object", properties: { value: { type: "number" } }, required: ["value"] } as const;
+		expect(checkAgainst(numeric, { value: "80" })).toEqual({ ok: true, value: { value: 80 } });
+		expect(checkAgainst(numeric, { value: "eighty" }).ok).toBe(false);
 	});
 });
 

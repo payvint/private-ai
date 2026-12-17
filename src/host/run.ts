@@ -14,11 +14,14 @@ import { serviceRole } from "../extension/service.ts";
 import { type AppLog, openAppLog } from "../log/app-log.ts";
 import { productionLanes } from "../models/queue-wire.ts";
 import { startLocalQueue } from "../models/local-queue.ts";
+import type { Ports } from "../workflows/deps.ts";
+import { noWorkflows, type Workflows, type WorkflowHost } from "../workflows/index.ts";
+import { type NotesHost, startNotes, stepStarted } from "../workflows/notes.ts";
 import { openDatabase } from "../store/database.ts";
 import { questionLog } from "../store/questions.ts";
 import { adoptRelease } from "./adopt.ts";
 import { writeLocalModelFiles } from "./agent-files.ts";
-import { isPaused } from "./control.ts";
+import { isNight, isPaused } from "./control.ts";
 import { currentRelease } from "./release.ts";
 import { openSession } from "./pi-run.ts";
 import { buildStatus, ErrorRing, recordingLog, writeStatus } from "./status.ts";
@@ -44,6 +47,9 @@ export interface IntakeContext {
 	runtime: Runtime;
 	log: AppLog;
 	now: () => Date;
+	/** The workflows' entry point for a message, and the reply port the intake fills in (`ports.notify`). */
+	workflows: Workflows;
+	ports: Ports;
 }
 
 /**
@@ -76,6 +82,8 @@ export interface HostOptions {
 	now: () => Date;
 	/** Builds the intake once the database and the runtime are open. Defaults to none. */
 	intake?: IntakeFactory;
+	/** Builds the task kinds the runtime runs, before it opens. Defaults to none. */
+	workflows?: (host: WorkflowHost) => Workflows;
 }
 
 export type StopReason = "release" | "signal" | "requested";
@@ -94,7 +102,6 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Waits until no lane has work, or the time runs out. Returns whether the lanes went idle in time. */
 /** True when the work ends within the time, false when the time runs out first. The timer is cleared either way. */
 async function within(work: Promise<unknown>, timeoutMs: number): Promise<boolean> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -108,6 +115,7 @@ async function within(work: Promise<unknown>, timeoutMs: number): Promise<boolea
 	}
 }
 
+/** Waits until no lane has work, or the time runs out. Returns whether the lanes went idle in time. */
 async function waitIdle(lanes: ReturnType<typeof productionLanes>, timeoutMs: number): Promise<boolean> {
 	const busy = (): boolean => LANES.some((lane) => lanes.status(lane).waiting + lanes.status(lane).running > 0);
 	const deadline = Date.now() + timeoutMs;
@@ -129,19 +137,56 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 		adoptRelease({ database: p.database, tasks: p.tasks, backups: p.backups, adopted: p.adopted, release: options.release, now: options.now(), log });
 		const db = openDatabase(p.database);
 		closers.push(() => db.close());
-		const lanes = productionLanes();
+		// The notes hear when a queued step starts (set below, once the notes exist).
+		let onStepStarted: (task: string) => void = () => undefined;
+		const lanes = productionLanes(
+			() => options.now().getTime(),
+			(task) => onStepStarted(task),
+		);
 		const queue = await startLocalQueue({ lanes, upstream: options.model.baseUrl, port: options.queuePort });
 		closers.push(() => queue.close());
-		const runtime = await openRuntimeFile(p.tasks, { kinds: [], questions: questionLog(db) });
+		const ports: Ports = {};
+		let open: Runtime | undefined;
+		const workflows = (options.workflows ?? noWorkflows)({
+			db,
+			log,
+			now: options.now,
+			ports,
+			runtime: () => {
+				if (open === undefined) throw new Error("the task runtime is not open yet");
+				return open;
+			},
+			inLane: (lane, klass, work, nightly, owner) => lanes.run(lane, klass, work, nightly, owner),
+		});
+		const runtime = await openRuntimeFile(p.tasks, { kinds: [...workflows.kinds], questions: questionLog(db) });
+		open = runtime;
 		closers.push(() => runtime.close());
+		// The notes (ticket 14) run on the same runtime and ports. Closed before the runtime, since they read it.
+		const notesHost: NotesHost = {
+			db,
+			log,
+			now: options.now,
+			ports,
+			runtime,
+			queuedSince: (task) => lanes.queuedSince(task),
+			exclusive: () => lanes.isExclusive(),
+			night: () => isNight(p.live),
+			config: CONFIG.notes,
+		};
+		const notes = startNotes(notesHost, CONFIG.notes.sweepMs);
+		onStepStarted = (task) => stepStarted(notesHost, task);
+		closers.push(() => notes.stop());
 		mkdirSync(p.outbox, { recursive: true });
 		writeLocalModelFiles(p.agent, { baseUrl: options.model.baseUrl, id: options.model.id, contextWindow: options.model.contextWindow, compactAt: options.model.compactAt });
 		const session = await openSession(p.agent, options.model.id, serviceRole());
 		closers.push(() => session.dispose());
-		const intake = await (options.intake ?? noIntake)({ db, runtime, log, now: options.now });
+		const intake = await (options.intake ?? noIntake)({ db, runtime, log, now: options.now, workflows, ports });
 
 		let paused = isPaused(p.live);
-		if (paused) intake.pause();
+		if (paused) {
+			intake.pause();
+			notes.pause();
+		}
 		let stopping: StopReason | undefined;
 		let finish: (reason: StopReason) => void = () => {};
 		const stopped = new Promise<StopReason>((resolve) => {
@@ -152,6 +197,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 				writeStatus(
 					p.outbox,
 					buildStatus({
+						release: options.release,
 						version: options.version,
 						startedAt,
 						now: options.now(),
@@ -175,8 +221,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 			const now = isPaused(p.live);
 			if (now !== paused) {
 				paused = now;
-				if (paused) intake.pause();
-				else intake.resume();
+				if (paused) {
+					intake.pause();
+					notes.pause();
+				} else {
+					intake.resume();
+					notes.resume();
+				}
 			}
 		}, options.pollMs);
 		const statusTimer = setInterval(publish, options.statusMs);

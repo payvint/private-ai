@@ -7,7 +7,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { CONFIG, LOOPBACK } from "../config.ts";
 import type { Klass } from "../core/classes.ts";
 import { CLASS_HEADER } from "../models/local-queue.ts";
-import { type LocalClient, ollamaClient } from "../models/ollama.ts";
+import { type LocalClient, ollamaClient, reasoningOf } from "../models/ollama.ts";
 
 export interface DevFolders {
 	root: string;
@@ -48,7 +48,7 @@ export function queuedLocalClient(url: string, maxTokens: number, className: Kla
 			...init,
 			headers: { ...(init?.headers as Record<string, string> | undefined), [CLASS_HEADER]: className },
 		});
-	return ollamaClient({ url, maxTokens, fetch: withClass });
+	return ollamaClient({ url, maxTokens, think: reasoningOf(CONFIG.models.local.reasoningEffort), fetch: withClass });
 }
 
 /** A local client that answers with a fixed reply, for a dev run that must not reach a model (config.json, dev.localModels). */

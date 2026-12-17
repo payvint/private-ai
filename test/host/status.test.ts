@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../../src/config.ts";
 import type { AppEvent, AppLog } from "../../src/log/app-log.ts";
-import { buildStatus, codeOf, ErrorRing, readStatus, recordingLog, writeStatus } from "../../src/host/status.ts";
+import { buildStatus, codeOf, ErrorRing, readStatus, recordingLog, releaseLine, writeStatus } from "../../src/host/status.ts";
 
 let folder: string;
 const NOW = new Date("2026-12-14T10:00:00Z");
@@ -20,6 +20,7 @@ afterEach(() => {
 function status(overrides: Partial<ReturnType<typeof buildStatus>> = {}): ReturnType<typeof buildStatus> {
 	return {
 		written: NOW.toISOString(),
+		release: "20261214000000-0.1.0",
 		version: "0.1.0",
 		startedAt: "2026-12-14T09:00:00.000Z",
 		uptimeSeconds: 3600,
@@ -76,6 +77,7 @@ describe("the app log that feeds the status", () => {
 describe("building and writing the status", () => {
 	it("reports paused when the flag is set, and claude otherwise, with uptime in whole seconds", () => {
 		const input = {
+			release: "20261214000000-0.1.0",
 			version: "0.1.0",
 			startedAt: new Date("2026-12-14T09:59:40.500Z"),
 			now: NOW,
@@ -85,6 +87,19 @@ describe("building and writing the status", () => {
 		expect(buildStatus({ ...input, paused: false })).toMatchObject({ mode: "claude", uptimeSeconds: 19 });
 		expect(buildStatus({ ...input, paused: true })).toMatchObject({ mode: "paused" });
 		expect(buildStatus({ ...input, startedAt: new Date("2026-12-15T00:00:00Z"), paused: false }).uptimeSeconds).toBe(0);
+	});
+
+	it("records the release the service runs, so the status can name it", () => {
+		const built = buildStatus({
+			release: "20261214000000-0.1.0",
+			version: "0.1.0",
+			startedAt: NOW,
+			now: NOW,
+			lanes: { local: { waiting: 0, running: 0 }, claude: { waiting: 0, running: 0 } },
+			paused: false,
+			errors: [],
+		});
+		expect(built.release).toBe("20261214000000-0.1.0");
 	});
 
 	it("writes the status to the outbox as one public item, readable by npm run status", () => {
@@ -127,5 +142,19 @@ describe("reading the status", () => {
 		const path = join(folder, "status.json");
 		writeFileSync(path, JSON.stringify([status({ written: new Date(NOW.getTime() + 60_000).toISOString() })]));
 		expect(readStatus(path, NOW)).toMatchObject({ state: "ok", ageSeconds: 0 });
+	});
+
+	it("reads a status written before the release was recorded, and says the release is not recorded", () => {
+		const path = join(folder, "status.json");
+		writeFileSync(path, JSON.stringify([status({ release: undefined })]));
+		const read = readStatus(path, NOW);
+		expect(read.state).toBe("ok");
+		expect(read.state === "ok" ? releaseLine(read.status) : "").toMatch(/^release not recorded/);
+	});
+});
+
+describe("the release line", () => {
+	it("shows the release the status was written by", () => {
+		expect(releaseLine(status())).toBe("release 20261214000000-0.1.0");
 	});
 });

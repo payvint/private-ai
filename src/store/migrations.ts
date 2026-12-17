@@ -127,6 +127,46 @@ CREATE TABLE telegram_messages (
   PRIMARY KEY (chat_id, message_id)
 ) STRICT;
 `,
+`
+CREATE TABLE task_messages (
+  chat_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  role TEXT NOT NULL CHECK (role IN ('origin', 'reply', 'ask')),
+  kind TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (chat_id, message_id, task_id)
+) STRICT;
+
+CREATE TABLE decisions (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('binding', 'reading', 'overrule')),
+  task_id TEXT,
+  detail TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+`,
+`
+ALTER TABLE weights ADD COLUMN task_id TEXT REFERENCES tasks (id);
+
+CREATE TABLE lesson_candidates (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT REFERENCES tasks (id),
+  workflow TEXT NOT NULL,
+  body TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+`,
+`
+-- Notes sent while a task works (ticket 14). Each note is recorded before it is sent, so none is sent twice.
+CREATE TABLE notes (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks (id),
+  kind TEXT NOT NULL CHECK (kind IN ('working', 'blocked', 'resumed', 'outside')),
+  body TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+`,
 ];
 
 /**

@@ -17,7 +17,7 @@ import type { ClaudeEntry, Table, TableEntry } from "./table.ts";
 import type { Outcome, StepRequest, Tokens } from "./types.ts";
 
 /** Runs work in a lane. Production passes the lanes (core/lanes.ts); without one, the work runs at once. */
-export type LaneRunner = <T>(lane: Lane, klass: Klass, work: () => Promise<T>, nightly: boolean) => Promise<T>;
+export type LaneRunner = <T>(lane: Lane, klass: Klass, work: () => Promise<T>, nightly: boolean, owner?: string) => Promise<T>;
 
 export interface GatewayOptions {
 	db: DatabaseSync;
@@ -98,7 +98,7 @@ function writeRefusal(options: GatewayOptions, step: StepRequest, level: Level, 
 }
 
 async function localAttempt(options: GatewayOptions, step: StepRequest): Promise<Attempt> {
-	const reply = await options.local({ model: options.localModel, items: step.items, schema: step.schema });
+	const reply = await options.local({ model: options.localModel, items: step.items, schema: step.schema, temperature: step.temperature });
 	return {
 		provider: "ollama",
 		model: options.localModel,
@@ -168,6 +168,7 @@ async function attemptOf(options: GatewayOptions, step: StepRequest, entry: Tabl
 			step.klass,
 			() => (entry.side === "mac" ? localAttempt(options, step) : claudeInSlot(options, step, entry)),
 			nightly,
+			step.task,
 		);
 	} catch (error) {
 		options.log.write({ level: "error", component: "gateway", task: step.task, step: step.step, code: "call.threw", error });
@@ -203,6 +204,7 @@ function writeCall(options: GatewayOptions, step: StepRequest, entry: TableEntry
 		planUsage: attempt.planUsage,
 		startedAt,
 		endedAt: options.now().toISOString(),
+		manifest: step.manifest,
 		labels: labelsOf(step),
 		gatewayDecision: decision,
 	});
