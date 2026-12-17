@@ -72,13 +72,22 @@ function merged(parts: ModelPart[]): ModelPart[] {
 }
 
 /**
- * A weight the model left without a value takes the one weight code read, when code read exactly one: the value is code's,
- * never a guess. A weight with code's value and no unit takes code's unit. Then a weight read twice is kept once.
+ * A weight of zero or below has no value. The schema check coerces a model's output, so an empty string arrives as 0 and true
+ * as 1. A 0 must not reach a question whose button would store it.
+ */
+function withoutZero(part: ModelPart): ModelPart {
+	return part.kind === "weight" && part.value !== undefined && part.value <= 0 ? { ...part, value: undefined } : part;
+}
+
+/**
+ * A weight the model left without a value (or gave as zero) takes the one weight code read, when code read exactly one: the
+ * value is code's, never a guess. A weight with code's value and no unit takes code's unit. Then a weight read twice is kept once.
  */
 function withCodesNumbers(parts: readonly ModelPart[], drafts: readonly DraftWeight[]): ModelPart[] {
 	const draft = drafts.length === 1 ? drafts[0] : undefined;
-	if (draft === undefined) return merged([...parts]);
-	return merged(parts.map((part) => {
+	const given = parts.map(withoutZero);
+	if (draft === undefined) return merged(given);
+	return merged(given.map((part) => {
 		if (part.kind !== "weight") return part;
 		if (part.value === undefined) return { ...part, value: draft.value, unit: part.unit ?? draft.unit };
 		if (part.unit === undefined && part.value === draft.value) return { ...part, unit: draft.unit };

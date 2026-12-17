@@ -215,4 +215,53 @@ describe("judging the model's reading against code's draft", () => {
 			reason: "a weight without a value or unit",
 		});
 	});
+
+	it("takes code's value for a weight the model left without one, and keeps the model's unit", () => {
+		const verdict = judge([draft(70)], sure([part({ kind: "weight", text: "154 lb", unit: "lb" })]), 2);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ value: 70, unit: "lb" }] });
+	});
+
+	it("takes code's unit for a weight with code's value and no unit", () => {
+		const verdict = judge([draft(70.2, "lb", "70.2 lb")], sure([part({ kind: "weight", text: "70.2", value: 70.2 })]), 2);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ value: 70.2, unit: "lb" }] });
+	});
+
+	it("keeps the model's own unit on a weight whose value is code's, even when code's unit differs", () => {
+		const verdict = judge([draft(70)], sure([part({ kind: "weight", text: "70 lb", value: 70, unit: "lb" })]), 2);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ value: 70, unit: "lb" }] });
+	});
+
+	it("fails a weight with no unit when its value is not code's, rather than guessing the unit", () => {
+		const verdict = judge([draft(70)], sure([part({ kind: "weight", text: "80", value: 80 })]), 2);
+		expect(verdict).toEqual({ status: "failed", reason: "a weight without a value or unit" });
+	});
+
+	it("asks a question whose readings each hold one weight", () => {
+		const reading = {
+			sure: false,
+			parts: [],
+			alternatives: [
+				{ label: "weight", parts: [part({ kind: "weight", text: "70 kg", value: 70, unit: "kg" })] },
+				{ label: "other", parts: [part({ kind: "question or request", text: "a question" })] },
+			],
+		} as unknown as ModelReading;
+		expect(judge([draft(70)], reading, 2)).toMatchObject({ status: "ask", labels: ["weight", "other"] });
+	});
+
+	it("a weight the model gave as zero takes code's value, as one with no value does", () => {
+		const verdict = judge([draft(70)], sure([part({ kind: "weight", text: "70 kg", value: 0, unit: "kg" })]), 2);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ value: 70, unit: "kg" }] });
+	});
+
+	it("a weight of zero or below with no draft to take a value from fails, rather than asking to store it", () => {
+		for (const value of [0, -1]) {
+			const verdict = judge([], sure([part({ kind: "weight", text: "a weight", value, unit: "kg" })]), 2);
+			expect(verdict).toEqual({ status: "failed", reason: "a weight without a value or unit" });
+		}
+	});
+
+	it("only a weight loses a value of zero: another part keeps its own", () => {
+		const verdict = judge([], sure([part({ kind: "question or request", text: "zero sugar?", value: 0 })]), 2);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ kind: "question or request", value: 0 }] });
+	});
 });

@@ -95,6 +95,103 @@ describe("code's score of each weight", () => {
 		expect(checked("my wife's weight is 51 kg and mine is 73 kg")).toEqual([51, 73]);
 	});
 
+	it("a draft is scored from its own place in the message, not from the first piece with the same text", () => {
+		expect(scored("My weight is 73 kg and the baby gained 3 kg")).toMatchObject([
+			{ value: 73, candidate: true, matched: ["weight", "my"] },
+			{ value: 3, candidate: false, matched: ["baby"] },
+		]);
+	});
+
+	it("a weight inside another number's text is still found, so a body weight after a lift is not missed", () => {
+		expect(checked("squat 160 kg, I weigh 60 kg")).toEqual([60]);
+	});
+
+	it("two drafts with the same text are each scored from their own clause", () => {
+		expect(scored("my wife 70 kg, I weigh 70 kg")).toMatchObject([
+			{ value: 70, candidate: false },
+			{ value: 70, candidate: true, matched: ["weigh", "i"] },
+		]);
+	});
+
+	it("a draft that sits only inside a longer number scores the whole text, not a clause of its own", () => {
+		const draft = { kind: "weight" as const, value: 60, unit: "kg" as const, text: "60 kg" };
+		expect(scoreDrafts("I weigh 160 kg", [draft], CONFIG.intake.words, CONFIG.intake.score)).toMatchObject([
+			{ candidate: true, matched: ["weigh", "i"] },
+		]);
+	});
+
+	it("a draft's text inside an earlier number is skipped, and the search goes on to the real one", () => {
+		const first = { kind: "weight" as const, value: 5, unit: "kg" as const, text: "5 kg" };
+		const second = { kind: "weight" as const, value: 60, unit: "kg" as const, text: "60 kg" };
+		expect(scoreDrafts("5 kg, squat 160 kg. I weigh 60 kg", [first, second], CONFIG.intake.words, CONFIG.intake.score)[1]).toMatchObject({
+			candidate: true,
+			matched: ["weigh", "i"],
+		});
+	});
+
+	it("a draft that is not found does not move the search, so a later draft at the start is still found", () => {
+		const missing = { kind: "weight" as const, value: 9, unit: "kg" as const, text: "9 kg" };
+		const present = { kind: "weight" as const, value: 3, unit: "kg" as const, text: "3 kg" };
+		expect(scoreDrafts("3 kg, I weigh", [missing, present], CONFIG.intake.words, CONFIG.intake.score)[1]).toMatchObject({
+			candidate: true,
+			matched: [],
+		});
+	});
+
+	it("a draft at the very start of the message is found in its own clause", () => {
+		expect(scored("60 kg, my weight")[0]).toMatchObject({ score: 0, matched: [] });
+	});
+
+	it("a clause ends at a comma, so the number is not scored from the words before the comma", () => {
+		expect(scored("my wife, 73 kg")).toMatchObject([{ candidate: true, matched: [] }]);
+	});
+
+	it("a number right after a comma with no space is found, and scored as when the comma has a space", () => {
+		expect(scored("my wife,73 kg")).toMatchObject([{ candidate: true, matched: [] }]);
+	});
+
+	it("a draft's text after the point of an earlier decimal is skipped, and the search goes on to the real one", () => {
+		const draft = { kind: "weight" as const, value: 5, unit: "kg" as const, text: "5 kg" };
+		expect(scoreDrafts("dumbbell 2.5 kg, I weigh 5 kg", [draft], CONFIG.intake.words, CONFIG.intake.score)).toMatchObject([
+			{ candidate: true, matched: ["weigh", "i"] },
+		]);
+	});
+
+	it("the nearest listed word counts, on either side of the number", () => {
+		expect(scored("my weight is 73 kg today")[0]?.matched).toEqual(["weight", "today"]);
+	});
+
+	it("a score is rounded to two decimals", () => {
+		expect(scored("my weight is 73 kg")[0]?.score).toBe(1.76);
+	});
+
+	it("a score exactly at the cut-off is a candidate", () => {
+		expect(scoreDrafts("weight 73 kg", draftOf("weight 73 kg"), CONFIG.intake.words, { ...CONFIG.intake.score, candidateAt: 2 })).toMatchObject([
+			{ score: 2, candidate: true },
+		]);
+	});
+
+	it("a comma between two digits does not end a clause, so the words before it still count", () => {
+		expect(scored("my wife 2,5 weight 73 kg")[0]?.matched).toEqual(["weight", "my", "wife"]);
+	});
+
+	it("a clause ends right after the number, so words after the comma are not scored", () => {
+		expect(scored("I weigh 73 kg, my wife")[0]?.matched).toEqual(["weigh", "i"]);
+	});
+
+	it("a draft that is not found scores the whole text", () => {
+		const draft = { kind: "weight" as const, value: 9, unit: "kg" as const, text: "9 kg" };
+		expect(scoreDrafts("I weigh 5 kg", [draft], CONFIG.intake.words, CONFIG.intake.score)).toMatchObject([{ score: 2.26 }]);
+	});
+
+	it("words after the number in its own clause count as after it", () => {
+		expect(scored("wife and 73 kg my weight")[0]?.score).toBe(2.26);
+	});
+
+	it("the first draft at the start of the message does not put the search back for the next one", () => {
+		expect(scored("60 kg, I weigh 60 kg")[1]).toMatchObject({ candidate: true, matched: ["weigh", "i"] });
+	});
+
 	it("a decimal number is not split across clauses, so its clause keeps its words", () => {
 		expect(scored("my wife 51.5 kg and weight 73.2 kg")).toMatchObject([
 			{ value: 51.5, candidate: false },

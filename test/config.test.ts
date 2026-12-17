@@ -26,6 +26,10 @@ describe("paths", () => {
 		expect(p.ollamaUrl).toBe("https://127.0.0.1:1");
 	});
 
+	it("takes the temporary folder from the environment", () => {
+		expect(paths({ PRIVATE_AI_TMP: "/tmp/t" }, "/Users/you").tmp).toBe("/tmp/t");
+	});
+
 	it("treats an empty variable as unset", () => {
 		const p = paths({ PRIVATE_AI_ROOT: "", PRIVATE_AI_OUTBOX: "", PRIVATE_AI_OLLAMA_URL: "" }, "/Users/you");
 		expect(p.root).toBe("/Users/you/PrivateAI");

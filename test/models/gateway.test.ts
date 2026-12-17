@@ -141,6 +141,19 @@ describe("the model gateway", () => {
 		expect(ollama.requests).toHaveLength(1);
 	});
 
+	it("runs a Mac step even when the monthly cap is used up, since it costs nothing", async () => {
+		const { options } = build({ monthlyCapUsd: 0 });
+		const outcome = await runStep(options, step({ kind: "local", items: [publicItem] }));
+		expect(outcome).toMatchObject({ status: "done" });
+		expect(ollama.requests).toHaveLength(1);
+	});
+
+	it("writes no manifest for a step that has none", async () => {
+		const { options } = build();
+		await runStep(options, step({ kind: "research", items: [publicItem] }));
+		expect(rows()[0]?.manifest).toBeNull();
+	});
+
 	it("returns a parsed value for a Mac step with a schema", async () => {
 		const { options } = build();
 		const outcome = await runStep(options, step({ kind: "local", items: [privateItem], schema }));

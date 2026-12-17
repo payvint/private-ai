@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlan, type Plan, resolveInputs } from "../../src/core/plan.ts";
+import { checkPlan, type Plan, resolveInputs, splitRef } from "../../src/core/plan.ts";
 import { catalogOf } from "../../src/ops/catalog.ts";
 import { trendPlan } from "../../src/plans/trend.ts";
 import { weightPlan } from "../../src/plans/weight.ts";
@@ -91,5 +91,21 @@ describe("checking a plan before it runs", () => {
 	it("resolves a step's inputs from the plan's input and from earlier outputs", () => {
 		const step = { id: "reply", where: "mac" as const, op: "weight.reply", inputs: { kg: "store.kg", chat: "input.chatId" } };
 		expect(resolveInputs(step, { chatId: 7 }, { store: { kg: "70.0" } })).toEqual({ kg: "70.0", chat: 7 });
+	});
+
+	it("splits a reference at its first dot, and a reference with no dot is all head", () => {
+		expect(splitRef("store.kg")).toEqual({ head: "store", field: "kg" });
+		expect(splitRef("input")).toEqual({ head: "input", field: "" });
+		expect(splitRef(".kg")).toEqual({ head: "", field: "kg" });
+	});
+
+	it("reads nothing for a plan input that is missing, or an earlier step that has no outputs", () => {
+		const step = { id: "reply", where: "mac" as const, op: "weight.reply", inputs: { chat: "input.chatId", kg: "store.kg" } };
+		expect(resolveInputs(step, undefined, {})).toEqual({ chat: undefined, kg: undefined });
+	});
+
+	it("lets a Claude step take a public plan input", () => {
+		const errors = checkPlan(planWith([{ id: "a", where: "claude", op: "trend.reply", inputs: { facts: "input.chatId" } }]), catalog());
+		expect(errors.some((line) => line.includes("is private"))).toBe(false);
 	});
 });
