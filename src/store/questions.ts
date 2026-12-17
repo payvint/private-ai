@@ -5,7 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import type { QuestionLog, TaskRef } from "../core/runtime/types.ts";
-import { number } from "./rows.ts";
+import { number, text } from "./rows.ts";
 
 export function questionLog(db: DatabaseSync): QuestionLog {
 	return {
@@ -41,17 +41,27 @@ export function openQuestions(db: DatabaseSync, task: TaskRef): number {
 	);
 }
 
-/** The questions still open that were sent to you (have a Telegram message) and were asked at or after `since`. */
-export function sentOpenSince(db: DatabaseSync, since: string): { id: number; task: string }[] {
-	const rows = db
+/** The newest question still open that was sent to you in a chat (it has a Telegram message there), or undefined. */
+export function openQuestionOf(db: DatabaseSync, chatId: number): OpenQuestion | undefined {
+	const row = db
 		.prepare(
-			`SELECT q.id, q.task_id FROM questions q
-			 WHERE q.answered_at IS NULL AND q.asked_at >= ?
-			   AND EXISTS (SELECT 1 FROM telegram_messages m WHERE m.question_id = q.id AND m.role = 'question')
-			 ORDER BY q.id`,
+			`SELECT q.id, q.task_id, q.question, q.choices FROM questions q
+			 WHERE q.answered_at IS NULL
+			   AND EXISTS (SELECT 1 FROM telegram_messages m WHERE m.question_id = q.id AND m.role = 'question' AND m.chat_id = ?)
+			 ORDER BY q.id DESC LIMIT 1`,
 		)
-		.all(since);
-	return rows.map((row) => ({ id: number(row, "id"), task: String(row.task_id) }));
+		.get(chatId);
+	if (row === undefined) return undefined;
+	const choices = row.choices === null ? [] : (JSON.parse(text(row, "choices")) as string[]);
+	return { id: number(row, "id"), task: text(row, "task_id"), question: text(row, "question"), choices };
+}
+
+/** A question still open, as the router reads it: its number, its task, its text and the choices it offers. */
+export interface OpenQuestion {
+	id: number;
+	task: string;
+	question: string;
+	choices: string[];
 }
 
 /** The questions still open that no Telegram message carries yet, oldest first. */

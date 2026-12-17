@@ -20,8 +20,8 @@ describe("the weight workflow, end to end on a real runtime", () => {
 
 	it("a weight in pounds is stored in kilograms, and the reply gives the kilograms", async () => {
 		h = await harness([
-			{ sure: true, parts: [part("weight", "154 lb", { value: 154, unit: "lb", fromDraft: true })], alternatives: [] },
-			{ verdict: "body" },
+			{ sure: true, parts: [part("weight", "154 lb")], alternatives: [] },
+			{ actions: [{ action: "log", value: 154, unit: "lb", quote: "154 lb" }] },
 		]);
 		await h.workflows.take(h.message(11, "154 lb"));
 		await waitFor(() => h.sent.length === 1);

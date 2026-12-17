@@ -44,13 +44,3 @@ export function originOf(db: DatabaseSync, task: string): { chatId: number; mess
 	if (row === undefined) return undefined;
 	return { chatId: Number(row.chat_id), messageId: Number(row.message_id) };
 }
-
-/** The newest task of one of the given kinds whose origin is at or after `since`, or undefined. */
-export function recentTaskOfKind(db: DatabaseSync, since: string, kinds: readonly string[]): string | undefined {
-	if (kinds.length === 0) return undefined;
-	const marks = kinds.map(() => "?").join(", ");
-	const row = db
-		.prepare(`SELECT task_id FROM task_messages WHERE role = 'origin' AND at >= ? AND kind IN (${marks}) ORDER BY at DESC, rowid DESC LIMIT 1`)
-		.get(since, ...kinds);
-	return row === undefined ? undefined : text(row, "task_id");
-}

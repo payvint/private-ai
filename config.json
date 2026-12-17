@@ -39,7 +39,6 @@
 			"reserveTokens": 4000,
 			"maxTokens": 16384,
 			"keepRecentTokens": 2000,
-			"checkTemperature": 0,
 			"attempts": 2
 		},
 		"claude": {
@@ -197,7 +196,6 @@
 		]
 	},
 	"intake": {
-		"windowMinutes": 10,
 		"answerMinutes": 60,
 		"choices": 2,
 		"score": { "weight": 2, "self": 1, "other": -4, "object": -4, "candidateAt": -1 },
@@ -207,6 +205,7 @@
 			"other": ["wife", "husband", "partner", "son", "daughter", "mum", "mom", "mother", "dad", "father", "baby", "child", "kid", "kids", "dog", "cat", "pet", "friend", "brother", "sister", "family"],
 			"object": ["bag", "tent", "parcel", "bike", "gear", "suitcase", "dumbbell", "bench", "press", "squat", "deadlift", "lift", "buy", "price", "cost", "box", "load", "bar", "plate", "sets", "reps", "camping", "trip", "luggage", "backpack"]
 		},
+		"history": { "messages": 10, "hours": 12, "keepDays": 30 },
 		"sweepMs": 2000,
 		"charsPerToken": 4,
 		"unsureText": "I'm not sure how to read this message. Which of these is it?",
@@ -226,23 +225,17 @@
 		"kgPerPound": 0.45359237,
 		"trendDays": 7,
 		"storedLine": "Got it: {kg} kg {day}",
-		"notBodyWeightText": "That number is not your body weight, so nothing was logged.",
-		"askWeightLabel": "A body weight of {kg} kg",
-		"askOtherLabel": "Not a weight",
-		"askText": "Is this your body weight?",
-		"chooseText": "Which of these is your body weight?",
-		"chooseLabel": "{kg} kg",
-		"answerYes": ["yes", "y", "yeah", "yep"],
-		"answerNo": ["no", "n", "nope", "not mine"],
-		"clearWords": ["weight", "weighed", "weighs", "weigh", "my", "i", "is", "was", "today", "this", "morning", "now", "week", "/weight"],
 		"noneLine": "No weight in the last {days} days.",
 		"averageLine": "Average over the last {days} days: {average} kg, from {count} weights.",
 		"changeLine": "Change over that time: {change} kg.",
 		"listHeader": "Your weights, last {days} days:",
 		"listLine": "{day}: {kgs} kg",
 		"changedLine": "Changed: {kg} kg {day}",
-		"removedLine": "Removed the weight of {day}.",
-		"goneText": "That weight was removed already, so nothing changed."
+		"removedLine": "Removed {kg} kg of {day}.",
+		"askBodyText": "Is {kg} kg your body weight?",
+		"askUnitText": "Is {value} in kg or lb?",
+		"notLoggedText": "I didn't find a body weight to log.",
+		"reader": { "records": 5, "plausibleKg": [20, 300] }
 	},
 	"reply": {
 		"attempts": 2

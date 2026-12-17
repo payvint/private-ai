@@ -12,6 +12,7 @@ import { privateFile, privateFolder } from "../../store/files.ts";
 import { type Api, TelegramError } from "./api.ts";
 import type { Body } from "./ingest.ts";
 import { pairChat, pairedChat } from "./pairing.ts";
+import { recordHistory } from "../../store/history.ts";
 import { readPairing } from "../../store/pairing.ts";
 import { linkOf, questionRow, rememberMessage, type PendingRow } from "./store.ts";
 import type { TgCallback, TgMessage, TgUpdate } from "./types.ts";
@@ -66,6 +67,8 @@ async function routeMessage(routes: Routes, updateId: number, message: TgMessage
 	const chatId = message.chat.id;
 	const link = message.reply_to_message === undefined ? undefined : linkOf(routes.db, chatId, message.reply_to_message.message_id);
 	if (link !== undefined && message.text !== undefined) {
+		// A typed answer never reaches the intake, so it is kept in the chat history here: the router reads it next time (ticket 49).
+		recordHistory(routes.db, { chatId, messageId: message.message_id, fromYou: true, text: message.text, at: new Date(message.date * 1000).toISOString() });
 		return answerQuestion(routes, { chatId, messageId: message.message_id }, link.questionId, message.text);
 	}
 	const largest = message.photo?.at(-1);

@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
+import { recentHistory } from "../../../src/store/history.ts";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../../../src/config.ts";
@@ -137,6 +138,7 @@ describe("routing a saved update", () => {
 		await handleRow(routes, rowOf(textUpdate(7, 1, "neither", { reply_to_message: { message_id: message, chat: { id: 1 } } })));
 		expect(runtime.answers).toEqual([{ task: 1, question, text: "neither" }]);
 		expect(incoming).toEqual([]);
+		expect(recentHistory(t.db, 1, { now: new Date(Date.now() + 60_000), sinceHours: 24 * 365 * 100 }).filter((entry) => entry.fromYou).map((entry) => entry.text)).toEqual(["neither"]);
 	});
 
 	it("a reply to a question that is already answered gets the no-answer text", async () => {

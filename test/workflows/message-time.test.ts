@@ -54,7 +54,7 @@ describe("a message's time: the log is timed when you sent it, in your local day
 
 	it("a weight sent at 07:00 and handled at 19:00 is stored at 07:00", async () => {
 		h = await harness(
-			[{ sure: true, parts: [part("weight", "154 lb", { value: 154, unit: "lb", fromDraft: true })], alternatives: [] }, { verdict: "body" }],
+			[{ sure: true, parts: [part("weight", "154 lb")], alternatives: [] }, { actions: [{ action: "log", value: 154, unit: "lb", quote: "154 lb" }] }],
 			BERLIN,
 		);
 		await h.advance(11 * HOUR);
@@ -67,7 +67,7 @@ describe("a message's time: the log is timed when you sent it, in your local day
 	it("a weight sent at 23:50 and handled at 00:10 counts in the previous local day, and the reply says yesterday", async () => {
 		// 23:50 in Berlin is 22:50 UTC. Handled at 00:10 in Berlin, which is 23:10 UTC.
 		h = await harness(
-			[{ sure: true, parts: [part("weight", "154 lb", { value: 154, unit: "lb", fromDraft: true })], alternatives: [] }, { verdict: "body" }],
+			[{ sure: true, parts: [part("weight", "154 lb")], alternatives: [] }, { actions: [{ action: "log", value: 154, unit: "lb", quote: "154 lb" }] }],
 			BERLIN,
 		);
 		await h.advance(15 * HOUR + 10 * MINUTE);

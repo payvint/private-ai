@@ -24,7 +24,7 @@ Approved on 2026-12-12, after seven drafts. From here on it changes through git,
    - The same runner and the same log serve both.
    - This replaces the old repo's four overlapping planning mechanisms.
 2. **Code decides where a step runs; a model may only suggest.** A step with any private input runs on the Mac, always.
-3. **Deterministic first, then checked.** Sums, trends and plan fitting are code. Code also reads every message first, and the local model checks that reading against the whole message before anything is stored. Models check, explain, rewrite and plan.
+3. **Deterministic first, then checked.** Sums, trends, plan fitting and the checks on every action are code. Models read messages, explain, rewrite and plan: the local model reads what a message means with the conversation in view, and code checks what it proposes before anything is stored (ADR 35).
 4. **Fail closed at the Claude boundary.** Only content labelled public can reach Claude. Everything sent is logged.
 5. **Claude is optional.** Every flow also runs on the local model alone. That is how the service keeps answering when your plan's limits are reached.
 6. **Claude steps never get tools that touch the Mac.** They get no tools at all, or web search and fetch only. Coding sessions are the exception: they work inside `~/AI_Work` only (section 2).
@@ -226,33 +226,26 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
    - Telegram is read by long polling from the Mac, so no server is involved.
    - Each update is saved first. The Telegram offset is confirmed after the save, so a crash can't lose a message, and duplicates are skipped by update ID.
    - Telegram holds unread messages for 24 hours, which covers the Mac being away.
-2. **Binding.** These rules run in order, and the first that matches wins:
-   1. A button press goes to its task.
-   2. **A reply to a message goes to that message's task,** whether the message is yours or the bot's. This is the sure way to add to a task. If that message became several tasks, the reply joins the one it fits, or it asks. A text reply to a question is a comment on it, as with [Comment].
-   3. A command starts a new task of that workflow. Commands are optional shortcuts, and tests use them.
-   4. A message goes to a task waiting for your answer, if exactly one is waiting and it asked within 10 minutes. It comes before rule 5, so a typed "no" to "Is this your body weight?" answers the question, and never changes the weight logged a minute before (ADR 7).
-   5. A message within 10 minutes of a log task goes to that task's workflow, if the workflow can read it. This is "also a banana", without a reply. A message bound this way can change that log, but never remove it: only a reply to the log removes it.
-   6. Anything else is read (step 3).
+2. **Binding.** Code shortcuts run first, in order (ADR 35):
+   1. A button press goes to its question.
+   2. A text reply to a question is a comment on it, as with [Comment].
+   3. **A reply to any other message goes to that message's task's workflow,** whether the message is yours or the bot's. This is the sure way to add to a task. If that message became several tasks, the reply joins the one it fits, or it asks.
+   4. A command starts its workflow. Commands are optional shortcuts, and tests use them.
 
-   Every decision is logged, and the nightly report shows them so you can correct them.
+   No message is joined to a task because of when it was sent. Every decision is logged, and the nightly report shows them so you can correct them.
 3. **Reading the message.** Logs are plain text, so the agent first works out what the message is:
-   1. **Code reads first.**
-      - It reads what it can: "70.2 kg" looks like a weight; "pull ups 10, 10, 10" is an exercise you've logged before, with its numbers; food names it finds in the nutrition database are hints.
-      - Its reading is a draft, never the final word.
-   2. **The local model checks it, every time.** It gets the whole message and code's draft, and returns the whole reading:
-      - the parts, and a kind for each from a fixed list: weight, food, training, training plan, question or request, feedback;
-      - for each part code read, whether code was right;
-      - how sure it is.
-
-      It may overrule code. In "is it possible to buy tuna with 90 kg of weight for my birthday", code finds "90 kg", and the model reads a question, not a weight. Where the model agrees, code's exact values are kept. Code checks the result against the schema, and the log records every time the model overruled code.
-   3. **When it isn't sure, it asks.** It doesn't guess.
+   1. **The router reads it.** One local call sees the message, the last messages of the chat (yours and the bot's, with how long ago each was sent) and the open question, if any. It returns the parts, each with its words and a workflow from a fixed list: weight, food, training, training plan, question or request, feedback, and "answer" when a question is open.
+   2. **When it isn't sure, it asks.** It doesn't guess.
       - The question shows the two likeliest readings as buttons. A reading can be a split.
       - For example, for "2 eggs and toast, is that enough protein?": [log the meal and answer the question] [only answer the question] [Comment].
-      - [Comment] is for anything else, such as "it's yesterday's dinner".
-   4. **Each part becomes its own task,** and each task replies to your message.
-   - **Why every time.** A wrong log is worse than a short wait: it stays in your trends. The check is one short local call, about a second or two.
-   - **New code rules.** The nightly report counts how often the model agreed with code, and how often it overruled it. When the model keeps reading messages of the same shape, the nightly job proposes a code rule for that shape.
-   - Laya can be trained for this step later, if the local model is too slow.
+   3. **Each part goes to its workflow's reader,** and becomes its own task, which replies to your message.
+      - The reader is one local call with the workflow's context: its recent records with ids, the replied message, the last messages, and code's hints. In "is it possible to buy tuna with 90 kg of weight for my birthday", code finds "90 kg"; the router reads a question, so no reader sees it as a weight.
+      - It returns actions from the workflow's short list. For weight: log, change, remove or nothing, each with the words it is based on.
+      - **Code checks every action:** the quoted words are yours and hold the value, a changed record is one the reader was shown, the unit and the range are plausible, and a number code reads as not yours ("bench press 120 kg") is asked about. A failed check asks; it never guesses.
+      - A reader asks in a plain reply, such as "Is 120.0 kg your body weight?". Your next message is read with it in view, as a reply or not.
+   - **Why two short calls.** A wrong log is worse than a short wait: it stays in your trends. A reply or a command skips the router.
+   - **Corrections are new messages.** "No 72" after "Got it: 70.2 kg today" is read by the weight reader with that weight in view, and changes it. "Also a banana" is the food reader seeing your last meal.
+   - Laya can be trained for the router later, from its logged decisions, if the local model is too slow (ADR 34).
 4. **Running.**
    - The task's plan runs step by step, and each model request gets a context built for it (section 5).
    - Each step has a short label, such as "researching on the web" or "fitting the plan". Workflows label their steps in code; Claude labels the steps of the plans it writes. The task record keeps the current step.
@@ -636,7 +629,7 @@ The nightly report starts with the same numbers.
 
 **Weight**
 
-- Code reads the number and unit from your text, and the local model checks that the message is a weight log (section 4). It is stored, and the reply says what was stored.
+- The weight reader reads the number and unit, with code's hints and your recent weights in view, and code checks it (section 4). It is stored, and the reply says what was stored. A correction, sent or replied, changes or removes a recent weight.
 - "How's my weight going?", or `/trend weight`, gets the 7-day average and the change, computed in code. The local model phrases the reply.
 
 **Food, typed**
@@ -1063,11 +1056,11 @@ private-ai/
    - Claude Code deploys, rolls back and pauses the service.
 5. **One planning path.** The task is the unit of work, and the typed plan is the only planning path. Workflows are fixed plans.
 6. **Context: one builder, with the usual compaction first.** Code builds each task's context from labelled memory, with one builder for every moment: a step's start, its resume, its compaction point, and each request. Milestone 1 uses the start and the resume, and sessions compact as usual, the local model's early. The other two moments are wired behind a setting, so ranked memory, digests and rebuilding before every request are strategies of the same builder, measured against this baseline. A waiting task is a record, not an open session.
-7. **Binding and reading.**
-   - Rules come first: button, reply-to (any message, yours or the bot's), command, pending question, recent log.
-   - Code reads the message first. The local model always checks that reading against the whole message, may overrule it, and may split the message into parts, each its own task.
+7. **Binding and reading.** (ADR 7, replaced in part by ADR 35)
+   - Code shortcuts come first: button, reply-to (any message, yours or the bot's), command. No time windows.
+   - A router reads everything else, with the last messages in view, and splits it into parts, each its own task. Each log workflow has a reader that returns actions from a short list, and code checks every action before it runs.
    - When unsure, it asks with the two likeliest readings, plus [Comment]. It never guesses.
-   - The local model writes the replies, and code checks every number in them.
+   - Code writes the replies whose content it knows (ADR 33); the model writes the rest, and code checks every number in them.
 8. **Placement.** Code decides placement. Claude steps see only public content and get no tools that touch the Mac.
 9. **Rewrite.** Neutral typed placeholders, and questions with [Private] [Public] [Comment]. Repeated answers become rule proposals. Detectors stay log-only until the data supports blocking.
 10. **Gateway.** One model gateway logs every call. Claude steps and the outbox fail closed.

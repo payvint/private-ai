@@ -12,6 +12,7 @@ import { handleRow, type Routes } from "./route.ts";
 import { startPoller } from "./poll.ts";
 import { startSweeper } from "../../intake/sweep.ts";
 import { movePairing } from "./pairing-move.ts";
+import { keepingHistory } from "./history.ts";
 
 export interface TelegramFolders {
 	config: string;
@@ -41,8 +42,11 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 		log.write({ level: "error", component: "telegram", code: errorCode(error) });
 		return NO_INTAKE;
 	}
+	// Every text the bot sends through the routes (pairing, answers, questions, comment prompts) is kept in the chat history (ticket 49).
+	// The workflows' sends are kept by sendKept, and the notify port below is that api without this wrapper, so none is kept twice.
+	const routesApi = keepingHistory(api, context.db, context.now);
 	const routes: Routes = {
-		api,
+		api: routesApi,
 		db: context.db,
 		runtime: context.runtime,
 		photosFolder: join(folders.data, CONFIG.telegram.photosFolder),

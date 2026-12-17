@@ -12,7 +12,7 @@ import { fill } from "../workflows/text.ts";
 import { weightsSince } from "../store/weights.ts";
 import { dayWord } from "../core/day.ts";
 import type { Kind } from "../core/runtime/types.ts";
-import { weightAmendOps } from "./weight-amend.ts";
+import { weightReaderOps } from "./weight-reader.ts";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -133,6 +133,6 @@ function noReading(): Kind {
 
 /** Every op of the catalog, by name. `reading` gives the reading kind, which an amendment that is not a change starts (ticket 43). */
 export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading): ReadonlyMap<string, Op> {
-	const ops = [weightStore(deps), weightReply(deps), trendCompute(deps), trendReply(deps), ...weightAmendOps(deps, reading)];
+	const ops = [weightStore(deps), weightReply(deps), trendCompute(deps), trendReply(deps), ...weightReaderOps(deps, reading)];
 	return new Map(ops.map((entry) => [entry.name, entry]));
 }

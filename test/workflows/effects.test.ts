@@ -106,12 +106,11 @@ describe("a reading whose read phase runs again (ticket 41)", () => {
 	});
 
 	it("starts one weight task and stores the weight once", async () => {
-		const weight = part("weight", "154 lb", { value: 154, unit: "lb", fromDraft: true });
+		const weight = part("weight", "154 lb");
 		h = await harness([
 			{ sure: true, parts: [weight], alternatives: [] },
-			{ verdict: "body" },
 			{ sure: true, parts: [weight], alternatives: [] },
-			{ verdict: "body" },
+			{ actions: [{ action: "log", value: 154, unit: "lb", quote: "154 lb" }] },
 		]);
 		createTask(h.db, { id: "21", plan: {}, at: new Date(START).toISOString() });
 		const reading = h.workflows.kinds.find((kind) => kind.name === "reading");
@@ -119,7 +118,6 @@ describe("a reading whose read phase runs again (ticket 41)", () => {
 			chatId: 1,
 			messageId: 11,
 			text: "154 lb",
-			drafts: [{ kind: "weight" as const, value: 154, unit: "lb" as const, text: "154 lb" }],
 		};
 		await reading?.phases.read?.({ task: 21, input });
 		await reading?.phases.read?.({ task: 21, input });

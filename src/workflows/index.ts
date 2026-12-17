@@ -5,7 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import type { LiveTask, Kind, Runtime } from "../core/runtime/types.ts";
-import { planKind, positionOfKind, type StepPosition } from "../core/plan-runner.ts";
+import { planKind, positionOf, type StepPosition } from "../core/plan-runner.ts";
 import type { Plan } from "../core/plan.ts";
 import { configuredZone } from "../core/day.ts";
 import { catalogOf } from "../ops/catalog.ts";
@@ -15,7 +15,7 @@ import type { Inbound } from "../intake/take.ts";
 import { take } from "../intake/take.ts";
 import { labelOf } from "./deps.ts";
 import { weightPlan } from "../plans/weight.ts";
-import { weightAmendPlan } from "../plans/weight-amend.ts";
+import { weightReaderPlan } from "../plans/weight-reader.ts";
 import { trendPlan } from "../plans/trend.ts";
 import type { Kinds, Ports, WorkflowDeps } from "./deps.ts";
 import { effectsFor } from "./effects.ts";
@@ -41,8 +41,14 @@ export interface WorkflowHost {
 	inLane?: LaneRunner;
 }
 
-/** The fixed plans by the kind name they run as. */
-const PLANS: Readonly<Record<string, Plan>> = { weight: weightPlan, "weight-amend": weightAmendPlan, trend: trendPlan };
+/** The fixed plans by the label they run as, such as "weight@2". */
+const PLANS: Readonly<Record<string, Plan>> = { "weight@1": weightPlan, "weight@2": weightReaderPlan, "trend@2": trendPlan };
+
+/**
+ * The retired amendment (ticket 43, replaced by weight@2 in ticket 50). A task of it stored before the change would be resumed by name,
+ * so the kind stays registered: it ends at once, and nothing is written.
+ */
+const RETIRED_AMEND: Kind = { name: "weight-amend", version: 1, first: "end", phases: { end: async () => ({ move: "finish", result: "retired" }) } };
 
 /** Builds the workflows over a host, with the gateway the given function returns. */
 export function workflowsOf(host: WorkflowHost, gateway: () => GatewayOptions): Workflows {
@@ -64,14 +70,17 @@ export function workflowsOf(host: WorkflowHost, gateway: () => GatewayOptions): 
 	const steps = { db: deps.db, now: deps.now, effectsFor: (task: number, step: string) => effectsFor(deps, task, step) };
 	const trend = planKind("trend", 2, trendPlan, catalog, steps);
 	const weight = planKind("weight", 1, weightPlan, catalog, steps);
-	const weightAmend = planKind("weight-amend", 1, weightAmendPlan, catalog, steps);
-	reading = readingKind(deps, { trend, weight });
-	const amends: Record<string, Kind> = { [labelOf(weight)]: weightAmend, [labelOf(weightAmend)]: weightAmend };
-	const kinds: Kinds = { reading, trend, weight, amends };
+	const reader = planKind("weight", 2, weightReaderPlan, catalog, steps);
+	reading = readingKind(deps, { trend, reader });
+	const amends: Record<string, Kind> = { [labelOf(weight)]: reader, [labelOf(reader)]: reader, "weight-amend@1": reader };
+	const kinds: Kinds = { reading, trend, reader, amends };
 	return {
-		kinds: [reading, trend, weight, weightAmend],
+		kinds: [reading, trend, weight, reader, RETIRED_AMEND],
 		take: (message) => take(deps, kinds, message),
-		stepOf: (task) => positionOfKind(PLANS, catalog, task.kind, task.step),
+		stepOf: (task) => {
+			const plan = PLANS[task.kind];
+			return plan === undefined ? undefined : positionOf(plan, catalog, task.step);
+		},
 	};
 }
 
