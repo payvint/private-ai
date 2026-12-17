@@ -265,3 +265,63 @@ describe("judging the model's reading against code's draft", () => {
 		expect(verdict).toMatchObject({ status: "split", parts: [{ kind: "question or request", value: 0 }] });
 	});
 });
+
+describe("code's reading of the weights, when code is sure which one is yours", () => {
+	const weight = (value: number) => part({ kind: "weight", text: `${value} kg`, value, unit: "kg" });
+
+	it("with one candidate and another weight, an unsure model gives a split with only the candidate's weight, and records the overrule", () => {
+		const model: ModelReading = {
+			sure: false,
+			parts: [weight(120)],
+			alternatives: [
+				{ label: "the bench press is 120 kg", parts: [weight(120)] },
+				{ label: "my body weight is 120 kg", parts: [weight(120)] },
+			],
+		};
+		expect(judge([draft(80, "kg", "80 kg")], model, 2, [draft(120, "kg", "120 kg")])).toEqual({
+			status: "split",
+			parts: [{ kind: "weight", text: "80 kg", value: 80, unit: "kg" }],
+			overrules: [
+				{ code: "weight 80 kg", model: "weight", text: "80 kg" },
+				{ code: "no weight", model: "weight", text: "120 kg" },
+			],
+		});
+	});
+
+	it("with one candidate and another weight, a sure model keeps its non-weight parts and drops its weights", () => {
+		const verdict = judge([draft(80, "kg", "80 kg")], sure([weight(120), weight(80)]), 2, [draft(120, "kg", "120 kg")]);
+		expect(verdict).toMatchObject({ status: "split", parts: [{ kind: "weight", value: 80, unit: "kg", text: "80 kg" }] });
+		if (verdict.status === "split") expect(verdict.parts).toHaveLength(1);
+	});
+
+	it("with one candidate and another weight, a sure model keeps its training part and the candidate's weight", () => {
+		const verdict = judge(
+			[draft(80, "kg", "80 kg")],
+			sure([part({ kind: "training", text: "bench press" }), weight(120)]),
+			2,
+			[draft(120, "kg", "120 kg")],
+		);
+		expect(verdict).toMatchObject({
+			status: "split",
+			parts: [
+				{ kind: "training", text: "bench press" },
+				{ kind: "weight", text: "80 kg", value: 80, unit: "kg" },
+			],
+		});
+	});
+
+	it("with two candidates and another weight, the judge works as before: two weights to choose from", () => {
+		const drafts = [draft(80, "kg", "80 kg"), draft(70, "kg", "70 kg")];
+		const others = [draft(120, "kg", "120 kg")];
+		const model = sure([part({ kind: "food", text: "tuna" })]);
+		expect(judge(drafts, model, 2, others)).toEqual(judge(drafts, model, 2));
+		expect(judge(drafts, model, 2, others)).toMatchObject({ status: "two weights" });
+	});
+
+	it("with one candidate and no other weight, the judge works as before", () => {
+		const drafts = [draft(80, "kg", "80 kg")];
+		const model = sure([part({ kind: "food", text: "tuna" })]);
+		expect(judge(drafts, model, 2, [])).toEqual(judge(drafts, model, 2));
+		expect(judge(drafts, model, 2, [])).toMatchObject({ status: "split", parts: [{ kind: "food" }, { kind: "weight", value: 80 }] });
+	});
+});

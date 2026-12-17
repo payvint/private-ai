@@ -475,3 +475,57 @@ describe("the workflow entry points", () => {
 		await expect(noWorkflows().take({ chatId: 1, messageId: 2, text: "hi", command: undefined, replyTo: undefined, sentAt: "2026-12-15T08:00:00.000Z" })).resolves.toBeUndefined();
 	});
 });
+
+describe("two weights in one message, when code is sure which one is yours", () => {
+	let h: Harness;
+
+	afterEach(async () => {
+		if (h === undefined) return;
+		await h.runtime().close();
+		h.db.close();
+	});
+
+	it("bench press 120 kg, then I weigh 80 kg: the model is unsure, and only 80 kg is asked about, and choosing it stores 80 only", async () => {
+		const weight = (value: number) => part("weight", `${value} kg`, { value, unit: "kg" });
+		h = await harness([
+			{
+				sure: false,
+				parts: [weight(120)],
+				alternatives: [
+					{ label: "the bench press is 120 kg", parts: [weight(120)] },
+					{ label: "my body weight is 120 kg", parts: [weight(120)] },
+				],
+			},
+			{ verdict: "body" },
+		]);
+		await h.workflows.take(h.message(30, "bench press 120 kg,I weigh 80 kg"));
+		await waitFor(() => h.db.prepare("SELECT count(*) AS n FROM questions").get()?.n === 1);
+		await h.sweep();
+		expect(h.sent).toHaveLength(1);
+		expect(h.sent[0]).toMatchObject({ text: CONFIG.weight.askText, replyTo: 30 });
+		const label = CONFIG.weight.askWeightLabel.replace("{kg}", "80.0");
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain(label);
+		expect(JSON.stringify(h.sent[0]?.markup)).not.toContain("120.0");
+		const question = h.db.prepare("SELECT id, task_id FROM questions").get();
+		expect(await h.runtime().answer(Number(question?.task_id), Number(question?.id), label)).toBe("delivered");
+		await waitFor(() => h.db.prepare("SELECT count(*) AS n FROM weights").get()?.n === 1);
+		expect(h.db.prepare("SELECT kg FROM weights ORDER BY id").all().map((row) => Number(row.kg))).toEqual([80]);
+	});
+	it("after a comment, the comment's reading decides: a weight you type is asked about, not code's first choice", async () => {
+		const weight = (value: number) => part("weight", `${value} kg`, { value, unit: "kg" });
+		h = await harness([
+			{ sure: false, parts: [weight(120)], alternatives: [{ label: "a lift", parts: [weight(120)] }, { label: "a body weight", parts: [weight(120)] }] },
+			{ verdict: "body" },
+			{ sure: true, parts: [weight(81)], alternatives: [] },
+		]);
+		await h.workflows.take(h.message(31, "bench press 120 kg,I weigh 80 kg"));
+		await waitFor(() => h.db.prepare("SELECT count(*) AS n FROM questions").get()?.n === 1);
+		const first = h.db.prepare("SELECT id, task_id FROM questions").get();
+		expect(await h.runtime().answer(Number(first?.task_id), Number(first?.id), "no, I weigh 81 kg")).toBe("delivered");
+		await waitFor(() => h.db.prepare("SELECT count(*) AS n FROM questions").get()?.n === 2);
+		await h.sweep();
+		const asked = JSON.stringify(h.sent.at(-1)?.markup);
+		expect(asked).toContain(CONFIG.weight.askWeightLabel.replace("{kg}", "81.0"));
+		expect(asked).not.toContain(CONFIG.weight.askWeightLabel.replace("{kg}", "80.0"));
+	});
+});

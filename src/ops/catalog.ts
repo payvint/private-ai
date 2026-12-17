@@ -7,7 +7,7 @@ import type { Label, Op } from "../core/ops.ts";
 import type { Unit } from "../intake/reading-schema.ts";
 import type { Message, WorkflowDeps } from "../workflows/deps.ts";
 import { replyFor } from "../workflows/reply.ts";
-import { trendFacts, trendOf } from "../workflows/trend.ts";
+import { trendFacts, trendOf, weightLines } from "../workflows/trend.ts";
 import { fill } from "../workflows/text.ts";
 import { weightsSince } from "../store/weights.ts";
 import { dayWord } from "../core/day.ts";
@@ -67,7 +67,7 @@ function weightReply(deps: WorkflowDeps): Op {
 
 /** The trend facts, computed in code: the lines a reply may use, the count of weights, and the average (or "none"). */
 function trendCompute(deps: WorkflowDeps): Op {
-	const labels: Record<string, Label> = { facts: "private", count: "private", average: "private" };
+	const labels: Record<string, Label> = { facts: "private", count: "private", average: "private", list: "private" };
 	return op({
 		name: "trend.compute",
 		label: "working out your trend",
@@ -77,11 +77,13 @@ function trendCompute(deps: WorkflowDeps): Op {
 		run: async (context) => {
 			const days = CONFIG.weight.trendDays;
 			const since = new Date(Date.parse(sentAtOf(context.input, deps)) - days * MS_PER_DAY).toISOString();
-			const trend = trendOf(weightsSince(deps.db, since), since);
+			const points = weightsSince(deps.db, since);
+			const trend = trendOf(points, since);
 			return {
 				facts: trendFacts(trend, days),
 				count: trend.count,
 				average: trend.average === undefined ? "none" : String(trend.average),
+				list: weightLines(points, days, deps.zone),
 			};
 		},
 	});
@@ -93,7 +95,7 @@ function trendReply(deps: WorkflowDeps): Op {
 		name: "trend.reply",
 		label: "writing your trend reply",
 		where: "mac",
-		inputs: { facts: "private", count: "private", average: "private" },
+		inputs: { facts: "private", count: "private", average: "private", list: "private" },
 		outputs: {},
 		effects: ["reply", "react", "summarize"],
 		run: async (context, inputs) => {
@@ -108,7 +110,10 @@ function trendReply(deps: WorkflowDeps): Op {
 				facts,
 				brief: input.text,
 			});
-			await context.effects.reply(message, text);
+			// The list is code's own text, so it goes after the model's reply and is not part of the number check.
+			const lines = inputs.list as string[] | undefined;
+			const shown = lines === undefined || lines.length === 0 ? text : `${text}\n\n${lines.join("\n")}`;
+			await context.effects.reply(message, shown);
 			await context.effects.react(message, CONFIG.telegram.reactions.success);
 			const body = [
 				`Weights in the last ${CONFIG.weight.trendDays} days: ${String(inputs.count)}.`,

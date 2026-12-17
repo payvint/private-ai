@@ -12,7 +12,7 @@ export const trendPlan: Plan = {
 			id: "reply",
 			where: "mac",
 			op: "trend.reply",
-			inputs: { facts: "compute.facts", count: "compute.count", average: "compute.average" },
+			inputs: { facts: "compute.facts", count: "compute.count", average: "compute.average", list: "compute.list" },
 		},
 	],
 };

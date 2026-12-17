@@ -95,6 +95,7 @@ export async function take(deps: WorkflowDeps, kinds: Kinds, message: Inbound): 
 		detail: { rule: binding.rule, chatId: message.chatId, messageId: message.messageId },
 		at: deps.now().toISOString(),
 	});
+	deps.log.write({ level: "info", component: "intake", task: taskOf(binding), code: `bound.${binding.rule}` });
 	const text = message.text;
 	switch (binding.rule) {
 		case "answer":

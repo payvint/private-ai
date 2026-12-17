@@ -1,8 +1,9 @@
 /**
  * The reading workflow (architecture, section 4; ADR 7). It reads one message: code's draft and the local model's check go
  * through the judge. A split is acted on in one phase: a body weight is stored, and every other part is said in one reply. A
- * weight is checked by the model first, since a lift or a load can read as a weight. One that is not a body weight is asked
- * about with the other parts, or said so when it is alone. A question with two readings is asked with buttons, and your answer
+ * weight is checked by the model first, since a lift or a load can read as a weight. On a first reading, when code is sure which
+ * weight is yours, the model's reading of the weights is set aside (see judge.ts). One that is not a body weight is asked about
+ * with the other parts, or said so when it is alone. A question with two readings is asked with buttons, and your answer
  * picks one. A message the model cannot read is reported. A message gets a reaction when it is read, and another when it is
  * done (success) or failed.
  */
@@ -76,6 +77,11 @@ function scoredOf(input: ReadingInput): ScoredDraft[] {
 /** The weights the judge takes: code's candidates, the ones that score as the person's own weight. */
 function candidatesOf(input: ReadingInput): DraftWeight[] {
 	return scoredOf(input).filter((draft) => draft.candidate);
+}
+
+/** The weights code scored as not the person's own: an object such as a lift, or someone else's weight. */
+function notCandidatesOf(input: ReadingInput): DraftWeight[] {
+	return scoredOf(input).filter((draft) => !draft.candidate);
 }
 
 /** Code's check of the weights, in the words of the context: each number, its score, and the words that scored. */
@@ -236,7 +242,9 @@ async function splitMove(run: Run, parts: readonly Part[], overrules: readonly O
 /** Acts on the judge's verdict. `checked` is true on a first reading. After a comment it is false: the comment is the answer. */
 async function decide(run: Run, model: ModelReading, checked: boolean): Promise<Move> {
 	const { deps, task, input } = run;
-	const verdict: Verdict = judge(candidatesOf(input), model, CONFIG.intake.choices);
+	// After a comment, your comment's reading decides, so code's choice of weight only holds on a first reading.
+	const others = checked ? notCandidatesOf(input) : [];
+	const verdict: Verdict = judge(candidatesOf(input), model, CONFIG.intake.choices, others);
 	if (verdict.status === "split") return splitMove(run, verdict.parts, verdict.overrules, checked);
 	if (verdict.status === "two weights") return askWhichWeight(deps, task, verdict);
 	if (verdict.status === "ask" && checked) {

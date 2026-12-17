@@ -219,7 +219,8 @@
 		"stillUnsureText": "I still can't tell what this message is, so nothing was logged. Please send it again in another way."
 	},
 	"time": {
-		"zone": ""
+		"zone": "",
+		"locale": "en-GB"
 	},
 	"weight": {
 		"kgPerPound": 0.45359237,
@@ -237,6 +238,8 @@
 		"noneLine": "No weight in the last {days} days.",
 		"averageLine": "Average over the last {days} days: {average} kg, from {count} weights.",
 		"changeLine": "Change over that time: {change} kg.",
+		"listHeader": "Your weights, last {days} days:",
+		"listLine": "{day}: {kgs} kg",
 		"changedLine": "Changed: {kg} kg {day}",
 		"removedLine": "Removed the weight of {day}.",
 		"goneText": "That weight was removed already, so nothing changed."

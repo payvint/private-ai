@@ -1,7 +1,8 @@
 /**
  * Code's decision after the local model's check (architecture, section 4). The verdict carries the model's values, and code's
  * drafts are compared with them: where the model overrules code, the overrule is returned, so it can be logged. Where the
- * model is not sure, the decision is a question with the two readings as buttons. This file is pure.
+ * model is not sure, the decision is a question with the two readings as buttons. When code is sure which weight is the person's,
+ * code's reading of the weights wins. This file is pure.
  */
 import type { DraftWeight } from "./draft.ts";
 import type { Kind, ModelPart, ModelReading, Unit } from "./reading-schema.ts";
@@ -130,7 +131,22 @@ function ask(drafts: readonly DraftWeight[], model: ModelReading, choices: numbe
 	};
 }
 
-/** Decides what a message is, from code's drafts and the model's reading. `choices` is how many readings a question offers. */
-export function judge(drafts: readonly DraftWeight[], model: ModelReading, choices: number): Verdict {
+/**
+ * Code is sure which weight is yours when it scores exactly one draft as a candidate and at least one other weight as not a
+ * candidate. The split then holds that one weight, with code's value and unit, and no other weight. A sure model keeps its
+ * other parts; an unsure one gives only the weight. The overrules are still computed against the model's parts.
+ */
+function codesWeight(draft: DraftWeight, model: ModelReading): Verdict {
+	const kept = model.sure ? model.parts.filter((part) => part.kind !== "weight").map(partOf) : [];
+	return { status: "split", parts: [...kept, draftPart(draft)], overrules: overrules([draft], model.parts) };
+}
+
+/**
+ * Decides what a message is, from code's drafts and the model's reading. `choices` is how many readings a question offers.
+ * `others` are the weights code scored as not the person's own. When code is sure about one candidate, see `codesWeight`.
+ */
+export function judge(drafts: readonly DraftWeight[], model: ModelReading, choices: number, others: readonly DraftWeight[] = []): Verdict {
+	const [only] = drafts;
+	if (drafts.length === 1 && only !== undefined && others.length > 0) return codesWeight(only, model);
 	return model.sure ? split(drafts, model) : ask(drafts, model, choices);
 }

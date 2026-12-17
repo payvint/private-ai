@@ -7,6 +7,7 @@ import { sweepQuestions } from "../../src/intake/sweep.ts";
 import type { Inbound } from "../../src/intake/take.ts";
 import { questionLog } from "../../src/store/questions.ts";
 import { workflowsOf, type Workflows } from "../../src/workflows/index.ts";
+import type { AppEvent } from "../../src/log/app-log.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
 import { type Reaction, type Sent, fakeChat, fakeClock, gatewayFor, localModel } from "./fakes.ts";
 
@@ -21,6 +22,8 @@ export interface Harness {
 	/** The reactions the bot set on messages, in order. */
 	reactions: Reaction[];
 	calls: LocalChat[];
+	/** The events the workflows wrote to the app log, in order. */
+	logEvents: AppEvent[];
 	workflows: Workflows;
 	runtime: () => Runtime;
 	advance: (ms: number) => Promise<void>;
@@ -53,8 +56,9 @@ export async function harness(replies: Array<object | string> | LocalClient, zon
 		if (open === undefined) throw new Error("not open in this test");
 		return open;
 	};
+	const log = fakeLog();
 	const workflows = workflowsOf(
-		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone },
+		{ db, log, now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone },
 		() => gatewayFor(db, model.local, () => new Date(timer.now())),
 	);
 	const storage = new MemoryStorage();
@@ -68,6 +72,7 @@ export async function harness(replies: Array<object | string> | LocalClient, zon
 		sent: chat.sent,
 		reactions: chat.reactions,
 		calls: model.calls,
+		logEvents: log.events,
 		workflows,
 		runtime: () => runtime(),
 		advance: timer.advance,

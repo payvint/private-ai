@@ -19,6 +19,10 @@ interface Row {
 const READING = { sure: true, parts: [part("weight", "70.2 kg", { value: 70.2, unit: "kg", fromDraft: true })], alternatives: [] };
 const BODY = { verdict: "body" };
 const change = (value: number) => ({ change: "replace", value, unit: "kg" });
+/** A model's change with no unit: the follow-up wrote none, so code picks the unit. */
+const noUnit = (value: number) => ({ change: "replace", value });
+/** A reading of a weight the user logged, as the model gives it. */
+const reading = (value: number, unit: "kg" | "lb" = "kg") => ({ sure: true, parts: [part("weight", `${value} ${unit}`, { value, unit, fromDraft: true })], alternatives: [] });
 
 /** The message id the bot's first reply to a text got: the fake chat numbers its sends from 1001. */
 function idOf(h: Harness, prefix: string): number {
@@ -154,16 +158,74 @@ describe("a follow-up to a weight amends it", () => {
 		expect(rows()).toHaveLength(1);
 	});
 
-	it("a follow-up to a weight that was removed already says so, and changes nothing", async () => {
-		h = await harness([READING, BODY, { change: "remove" }, change(72)]);
+	it("no 72 within the window, not a reply, with no unit, amends the weight: the unit is kg, nearest the current weight", async () => {
+		h = await harness([READING, BODY, noUnit(72)]);
+		await logWeight();
+		await h.workflows.take(h.message(11, "no 72"));
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Changed: 72.0 kg today" });
+		expect(h.logEvents).toContainEqual(expect.objectContaining({ code: "change.replace" }));
+		expect(weightsSince(h.db, "2026-01-01T00:00:00.000Z").map((row) => row.kg)).toEqual([72]);
+	});
+
+	it("after a removal, a new weight within the window, not a reply, is read as a new message: it is stored, and the model is not asked about a change", async () => {
+		h = await harness([READING, BODY, { change: "remove" }, reading(80), BODY]);
 		await logWeight();
 		await h.workflows.take(h.message(11, "that wasn't me", { replyTo: idOf(h, "Got it") }));
 		await waitFor(() => h.sent.length === 2);
-		await h.workflows.take(h.message(12, "no, 72.0", { replyTo: idOf(h, "Removed the weight") }));
+		const before = h.calls.length;
+		await h.workflows.take(h.message(12, "my weight is 80 kg"));
+		await waitFor(() => h.sent.length === 3);
+		expect(h.sent[2]?.text).toContain("80.0 kg");
+		expect(h.sent.some((sent) => sent.text === "That weight was removed already, so nothing changed.")).toBe(false);
+		expect(h.logEvents).toContainEqual(expect.objectContaining({ code: "change.none.gone_not_reply" }));
+		// The new message is read as a reading and its body check: two calls, and no change call.
+		expect(h.calls.length - before).toBe(2);
+	});
+
+	it("a reply that removes a weight removed already says so, and changes nothing", async () => {
+		h = await harness([READING, BODY, { change: "remove" }, { change: "remove" }]);
+		await logWeight();
+		await h.workflows.take(h.message(11, "that wasn't me", { replyTo: idOf(h, "Got it") }));
+		await waitFor(() => h.sent.length === 2);
+		await h.workflows.take(h.message(12, "remove it", { replyTo: idOf(h, "Removed the weight") }));
 		await waitFor(() => h.sent.length === 3);
 		expect(h.sent[2]).toMatchObject({ text: "That weight was removed already, so nothing changed.", replyTo: 12 });
 		expect(rows()).toHaveLength(1);
-		expect(rows()[0]).toMatchObject({ kg: 70.2, by: expect.any(String) as unknown as string });
+	});
+
+	it("a reply with a new weight to a weight removed already is read as a new message, and the new weight is stored", async () => {
+		h = await harness([READING, BODY, { change: "remove" }, change(80), reading(80), BODY]);
+		await logWeight();
+		await h.workflows.take(h.message(11, "that wasn't me", { replyTo: idOf(h, "Got it") }));
+		await waitFor(() => h.sent.length === 2);
+		await h.workflows.take(h.message(12, "my weight is 80 kg", { replyTo: idOf(h, "Removed the weight") }));
+		await waitFor(() => h.sent.length === 3);
+		expect(h.sent[2]?.text).toContain("80.0 kg");
+		expect(h.sent.some((sent) => sent.text === "That weight was removed already, so nothing changed.")).toBe(false);
+		expect(weightsSince(h.db, "2026-01-01T00:00:00.000Z").map((row) => row.kg)).toEqual([80]);
+	});
+
+	it("after a removal and a new weight, no 81 within the window amends the new weight", async () => {
+		h = await harness([READING, BODY, { change: "remove" }, reading(80), BODY, noUnit(81)]);
+		await logWeight();
+		await h.workflows.take(h.message(11, "that wasn't me", { replyTo: idOf(h, "Got it") }));
+		await waitFor(() => h.sent.length === 2);
+		await h.workflows.take(h.message(12, "my weight is 80 kg"));
+		await waitFor(() => h.sent.length === 3);
+		await h.workflows.take(h.message(13, "no 81"));
+		await waitFor(() => h.sent.length === 4);
+		expect(h.sent[3]).toMatchObject({ text: "Changed: 81.0 kg today" });
+		expect(weightsSince(h.db, "2026-01-01T00:00:00.000Z").map((row) => row.kg)).toEqual([81]);
+	});
+
+	it("every bound message writes its binding code to the log", async () => {
+		h = await harness([READING, BODY]);
+		await logWeight();
+		expect(h.logEvents).toContainEqual(expect.objectContaining({ level: "info", component: "intake", code: "bound.read" }));
+		await h.workflows.take(h.message(11, "a note"));
+		await waitFor(() => h.sent.length === 2);
+		expect(h.logEvents.filter((event) => event.code === "bound.recent")).toHaveLength(1);
 	});
 });
 

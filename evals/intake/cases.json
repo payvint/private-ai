@@ -54,5 +54,7 @@
 	{ "id": "long-breakfast-then-wife", "message": "I had oats and a coffee for breakfast, weighed 75 kg, and my wife 50 kg", "expect": { "stores": [75], "question": "allowed" } },
 	{ "id": "long-tent-then-weight", "message": "the tent is 2 kg and I weigh 74 kg", "expect": { "stores": [74], "question": "allowed" } },
 	{ "id": "long-two-days", "message": "my weight was 74 kg on Monday and 73 kg on Tuesday", "expect": { "stores": [74,73], "question": "allowed" } },
-	{ "id": "long-lift-not-weight", "message": "I lifted 100 kg on the squat rack today", "expect": { "stores": [], "question": "allowed" } }
+	{ "id": "long-lift-not-weight", "message": "I lifted 100 kg on the squat rack today", "expect": { "stores": [], "question": "allowed" } },
+	{ "id": "object-bench-then-mine-no-space", "message": "bench press 120 kg,I weigh 80 kg", "expect": { "stores": [80], "question": "allowed" } },
+	{ "id": "object-squat-then-mine", "message": "squat 160 kg, I weigh 60 kg", "expect": { "stores": [60], "question": "allowed" } }
 ]

@@ -43,7 +43,8 @@ describe("one task per part (ticket 43)", () => {
 			.filter((sent) => sent.replyTo === 20 && sent.text !== "Is this your body weight?")
 			.map((sent) => sent.text)
 			.sort();
-		expect(replies).toEqual(["Got it: 70.2 kg today", "Here is your trend."]);
+		// The trend reply is the model's sentence, then code's list of the stored weights.
+		expect(replies).toEqual(["Got it: 70.2 kg today", expect.stringMatching(/^Here is your trend\.\n\nYour weights, last 7 days:\n/)]);
 	});
 
 	it("a reply to the weight's reply joins the weight task, and a reply to the trend's reply is read as a new message", async () => {

@@ -69,9 +69,16 @@ function find(deps: WorkflowDeps): Op {
 	});
 }
 
+/** Writes the checked change to the log, by its code only: `change.replace`, `change.remove`, or `change.none.<why>`. */
+function logChange(deps: WorkflowDeps, task: string, change: Change): Change {
+	const code = change.change === "none" ? `change.none.${change.why}` : `change.${change.change}`;
+	deps.log.write({ level: "info", component: "intake", task, code });
+	return change;
+}
+
 /**
- * The change the follow-up makes, read by the local model and checked by code. The model is asked every time: a follow-up to a removed
- * weight may still be a new message, which only the reading of it can tell (ticket 43).
+ * The change the follow-up makes, read by the local model and checked by code. A follow-up to a weight removed already is read by the
+ * model only when it is a reply: otherwise it is a new message, and the model is not asked (ticket 43, bug 2).
  */
 function readChange(deps: WorkflowDeps): Op {
 	return op({
@@ -81,7 +88,12 @@ function readChange(deps: WorkflowDeps): Op {
 		inputs: { text: "private", kg: "private", rule: "public" },
 		outputs: { change: "private", kg: "private" },
 		run: async (context, inputs) => {
-			const needs = inputs.kg === "none" ? GONE_NEEDS : `The weight now is ${formatKg(Number(inputs.kg))} kg.`;
+			const gone = inputs.kg === "none";
+			if (gone && inputs.rule !== "reply") {
+				logChange(deps, String(context.task), { change: "none", why: "gone_not_reply" });
+				return { change: "none", kg: "none" };
+			}
+			const needs = gone ? GONE_NEEDS : `The weight now is ${formatKg(Number(inputs.kg))} kg.`;
 			const built = buildContext({
 				moment: "start",
 				rules: CHANGE_RULES,
@@ -92,7 +104,7 @@ function readChange(deps: WorkflowDeps): Op {
 				goal: CHANGE_GOAL,
 			});
 			const model = (await localStep(deps, context.task, context.step, built, CHANGE)) as ModelChange | undefined;
-			const checked: Change = checkChange(model, String(inputs.text), inputs.rule === "reply");
+			const checked = logChange(deps, String(context.task), checkChange(model, String(inputs.text), inputs.rule === "reply", gone ? undefined : Number(inputs.kg)));
 			return checked.change === "replace" ? { change: "replace", kg: checked.kg } : { change: checked.change, kg: "none" };
 		},
 	});
@@ -120,8 +132,8 @@ function apply(): Op {
 }
 
 /**
- * Replies to the follow-up with the change. A change that is none is read as a new message first; a follow-up to a weight removed
- * already says so; otherwise the reply says the change (ticket 43).
+ * Replies to the follow-up with the change. A change that is none is read as a new message, and so is a new number for a weight
+ * removed already: it is a new weight. A removal of a weight removed already says so. Otherwise the reply says the change (ticket 43).
  */
 function amendReply(deps: WorkflowDeps, reading: () => Kind): Op {
 	return op({
@@ -134,7 +146,9 @@ function amendReply(deps: WorkflowDeps, reading: () => Kind): Op {
 		run: async (context, inputs) => {
 			const input = context.input as { chatId: number; messageId: number; text: string; sentAt: string };
 			const message = { chatId: input.chatId, messageId: input.messageId };
-			if (inputs.change === "none") {
+			const gone = inputs.current === "none";
+			// A new number for a weight removed already is a new weight, so it is read as a new message, as a non-change is.
+			if (inputs.change === "none" || (gone && inputs.change === "replace")) {
 				await context.effects.startTask(reading(), readingInput(message, input.text, input.sentAt, { rule: "read" }), {
 					message,
 					role: "ask",
@@ -142,7 +156,7 @@ function amendReply(deps: WorkflowDeps, reading: () => Kind): Op {
 				});
 				return {};
 			}
-			if (inputs.current === "none") {
+			if (gone) {
 				await context.effects.reply(message, CONFIG.weight.goneText);
 				await context.effects.react(message, CONFIG.telegram.reactions.success);
 				return {};

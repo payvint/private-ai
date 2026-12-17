@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftOf, isWeightTrendAsk } from "../../src/intake/draft.ts";
+import { draftOf, isWeightTrendAsk, unitWritten } from "../../src/intake/draft.ts";
 
 describe("code's draft of a message", () => {
 	it.each([
@@ -65,3 +65,38 @@ describe("a question about the weight's trend", () => {
 	});
 });
 
+
+describe("the unit a message writes", () => {
+	it.each([
+		["no, 72 kg", "kg"],
+		["no, 72 kgs", "kg"],
+		["no, 72 kilo", "kg"],
+		["no, 72 kilos", "kg"],
+		["no, 156 lb", "lb"],
+		["no, 156 lbs", "lb"],
+		["no, 156 pound", "lb"],
+		["no, 156 pounds", "lb"],
+	])("reads the unit word in %s as %s", (text, unit) => {
+		expect(unitWritten(text)).toBe(unit);
+	});
+
+	it("takes the first unit word when there are two", () => {
+		expect(unitWritten("was 156 lb, now 70 kg")).toBe("lb");
+		expect(unitWritten("was 70 kg, now 156 lb")).toBe("kg");
+	});
+
+	it("is none when the message writes no unit word", () => {
+		expect(unitWritten("no, 72")).toBeUndefined();
+		expect(unitWritten("that wasn't me")).toBeUndefined();
+	});
+
+	it("does not read a unit word inside another word", () => {
+		expect(unitWritten("I have 3 kgb")).toBeUndefined();
+		expect(unitWritten("a skilos trip")).toBeUndefined();
+	});
+
+	it("reads a unit written straight after the number", () => {
+		expect(unitWritten("no, 72kg")).toBe("kg");
+		expect(unitWritten("no, 156lbs")).toBe("lb");
+	});
+});
