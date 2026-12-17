@@ -9,6 +9,7 @@ import {
 	rememberMessage,
 	saveBatch,
 } from "../../../src/channels/telegram/store.ts";
+import { MIGRATIONS } from "../../../src/store/migrations.ts";
 import { questionLog } from "../../../src/store/questions.ts";
 import { createTask } from "../../../src/store/tasks.ts";
 import { count } from "../../helpers.ts";
@@ -27,7 +28,7 @@ describe("the Telegram tables", () => {
 		expect(columns("telegram_updates")).toEqual(expect.arrayContaining(["handled_at", "attempts"]));
 		expect(columns("questions")).toContain("choices");
 		expect(columns("telegram_messages")).toEqual(["chat_id", "message_id", "question_id", "role"]);
-		expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+		expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: MIGRATIONS.length });
 		remove();
 	});
 

@@ -6,7 +6,7 @@ const base: BuildInput = {
 	rules: "You read one message.",
 	tools: "No tools.",
 	needs: "",
-	lessons: [{ id: "lesson-1", label: "public", body: "Ask once when unsure." }],
+	lessons: [{ id: "lesson-1", version: 2, label: "public", body: "Ask once when unsure." }],
 	message: "70.2 kg today",
 	goal: "Return the parts of the message.",
 };
@@ -45,6 +45,13 @@ describe("the context builder", () => {
 		expect(manifest.tokens).toBe(manifest.parts.reduce((sum, part) => sum + part.tokens, 0));
 	});
 
+	it("gives each part a 12-hex version of its text, and a lesson its memory item's version", () => {
+		const { manifest, texts } = buildContext(base);
+		for (const part of manifest.parts) expect(part.version).toMatch(/^[0-9a-f]{12}$/);
+		expect(manifest.parts[2]).toMatchObject({ itemVersion: 2 });
+		expect(texts.map((text) => text.text)).toEqual(partTexts(base));
+	});
+
 	it("rebuilds a resume from the record: the question and the answer are in the brief", () => {
 		const built = buildContext({ ...base, moment: "resume", question: { text: "Which?", answer: "only answer the question" } });
 		const brief = built.items.find((item) => item.text.startsWith("70.2 kg today"));
@@ -62,3 +69,8 @@ describe("the context builder", () => {
 		expect(built.items.at(-2)?.text).toBe("70.2 kg today");
 	});
 });
+
+/** The texts the parts of a build are made of, in order. */
+function partTexts(input: BuildInput): string[] {
+	return buildContext(input).items.map((item) => item.text);
+}

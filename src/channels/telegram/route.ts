@@ -11,7 +11,8 @@ import type { Runtime } from "../../core/runtime/types.ts";
 import { privateFile, privateFolder } from "../../store/files.ts";
 import { type Api, TelegramError } from "./api.ts";
 import type { Body } from "./ingest.ts";
-import { pairChat, pairedChat, readSettings } from "./pairing.ts";
+import { pairChat, pairedChat } from "./pairing.ts";
+import { readPairing } from "../../store/pairing.ts";
 import { linkOf, questionRow, rememberMessage, type PendingRow } from "./store.ts";
 import type { TgCallback, TgMessage, TgUpdate } from "./types.ts";
 
@@ -26,13 +27,14 @@ export interface Incoming {
 	photo: string | undefined;
 	/** The message this one replies to, when it replies to one. */
 	replyTo: number | undefined;
+	/** When you sent it, as an ISO string (Telegram's message date). */
+	sentAt: string;
 }
 
 export interface Routes {
 	api: Api;
 	db: DatabaseSync;
 	runtime: Runtime;
-	settingsPath: string;
 	photosFolder: string;
 	maxFileBytes: number;
 	onMessage: (incoming: Incoming) => Promise<void>;
@@ -46,12 +48,12 @@ export async function handleRow(routes: Routes, row: PendingRow): Promise<void> 
 }
 
 async function pairOn(routes: Routes, chatId: number, messageId: number): Promise<void> {
-	const paired = pairedChat(readSettings(routes.settingsPath));
+	const paired = pairedChat(readPairing(routes.db));
 	if (paired !== undefined && paired !== chatId) {
 		await routes.api.sendMessage(chatId, CONFIG.telegram.pairFailedText, { replyTo: messageId });
 		return;
 	}
-	if (paired === undefined) pairChat(routes.settingsPath, chatId);
+	if (paired === undefined) pairChat(routes.db, chatId);
 	await routes.api.sendMessage(chatId, CONFIG.telegram.pairedText, { replyTo: messageId });
 }
 
@@ -76,6 +78,7 @@ async function routeMessage(routes: Routes, updateId: number, message: TgMessage
 		command: commandOf(message.text),
 		photo,
 		replyTo: message.reply_to_message?.message_id,
+		sentAt: new Date(message.date * 1000).toISOString(),
 	});
 }
 

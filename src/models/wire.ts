@@ -2,9 +2,8 @@
  * The production wiring of the model gateway, built from config.json and the environment. Only this file reads the login
  * user from the environment. Tests build their own options with fakes.
  */
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
+import { homedir } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { CONFIG, paths } from "../config.ts";
 import type { AppLog } from "../log/app-log.ts";
@@ -13,6 +12,7 @@ import type { ClaudeDeps } from "./claude.ts";
 import type { GatewayOptions, LaneRunner } from "./gateway.ts";
 import { type LocalClient, ollamaClient, reasoningOf } from "./ollama.ts";
 import { startRecordingProxy } from "./proxy.ts";
+import { newStepFolder } from "./step-folder.ts";
 import { scaleFrom, tableFrom } from "./table.ts";
 
 function claudeDeps(): ClaudeDeps {
@@ -27,14 +27,14 @@ function claudeDeps(): ClaudeDeps {
 				secure: true,
 				record,
 			}),
-		newFolder: () => mkdtempSync(join(tmpdir(), "private-ai-step-")),
+		newFolder: () => newStepFolder(paths().claudeSteps, homedir()),
 		releaseFolder: (path) => rmSync(path, { recursive: true, force: true }),
 		user,
 	};
 }
 
 /** The gateway's options from config.json, over the given database and app log. */
-export function productionGateway(db: DatabaseSync, log: AppLog, inLane?: LaneRunner): GatewayOptions {
+export function productionGateway(db: DatabaseSync, log: AppLog, inLane?: LaneRunner, release?: string): GatewayOptions {
 	const scale = scaleFrom(CONFIG.models.claude);
 	const local: LocalClient = ollamaClient({
 		url: paths().ollamaUrl,
@@ -51,6 +51,8 @@ export function productionGateway(db: DatabaseSync, log: AppLog, inLane?: LaneRu
 		claude: claudeDeps(),
 		log,
 		now: () => new Date(),
+		...(release === undefined ? {} : { release }),
+		settings: { reasoning: CONFIG.models.local.reasoningEffort, maxTokens: CONFIG.models.local.maxTokens },
 		...(inLane === undefined ? {} : { inLane }),
 	};
 }

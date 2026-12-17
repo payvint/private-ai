@@ -47,6 +47,20 @@ export function guardPath(roots: Roots): string {
 	return join(configDir(roots), "hooks", "guard-hook.ts");
 }
 
+/**
+ * Claude Code's own temporary folder for your user, which its sandbox gives its commands. The path is checked on the Mac (U).
+ * Without a user id (not macOS), the folder is unknown, so the settings can't be written.
+ */
+export function claudeTempFolder(uid: number | undefined): string {
+	if (uid === undefined) throw new Error("this platform has no user id, so Claude Code's temporary folder is unknown");
+	return `/private/tmp/claude-${uid}`;
+}
+
+/** The private ports, as plain numbers after the hook's folder argument. */
+function privatePortArgs(): string {
+	return CONFIG.network.privatePorts.map((port) => ` ${port}`).join("");
+}
+
 /** The settings file Claude Code reads from CLAUDE_CONFIG_DIR (user settings). */
 export function buildSettings(roots: Roots): Record<string, unknown> {
 	const work = roots.aiWork;
@@ -56,9 +70,12 @@ export function buildSettings(roots: Roots): Record<string, unknown> {
 			enabled: true,
 			autoAllowBashIfSandboxed: true,
 			allowUnsandboxedCommands: false,
+			// Commands may reach localhost, so a coding session can test the app it builds. No proxy is set, so the private
+			// ports are not blocked for commands such as curl. Whether the sandbox can block one port is checked on the Mac (U).
+			network: { allowLocalBinding: true },
 			filesystem: {
-				denyRead: [safePath(roots.home)],
-				allowRead: [safePath(work), ...roots.toolFolders.map(safePath)],
+				denyRead: [safePath(roots.home), "/private/tmp", "/private/var/folders"],
+				allowRead: [safePath(work), ...roots.toolFolders.map(safePath), safePath(claudeTempFolder(process.getuid?.()))],
 				allowWrite: [safePath(work)],
 			},
 		},
@@ -69,11 +86,11 @@ export function buildSettings(roots: Roots): Record<string, unknown> {
 		hooks: {
 			PreToolUse: [
 				{
-					matcher: "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
+					matcher: "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|WebFetch",
 					hooks: [
 						{
 							type: "command",
-							command: `${safePath(roots.node)} ${HOOK_FLAGS} ${safePath(guardPath(roots))} ${safePath(work)}`,
+							command: `${safePath(roots.node)} ${HOOK_FLAGS} ${safePath(guardPath(roots))} ${safePath(work)}${privatePortArgs()}`,
 							onFailure: "block",
 						},
 					],

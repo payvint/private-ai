@@ -9,6 +9,8 @@ export interface ProfilePaths {
 	aiWork: string;
 	/** The only place in AI_Work the service may write. It sits inside AI_Work, so its allow comes after the deny. */
 	outbox: string;
+	/** The Claude steps root, outside AI_Work, where each step's empty folder is made. */
+	claudeSteps: string;
 	/** Files the service may not change, such as its own profile and its launchd entry. */
 	guarded: string[];
 }
@@ -26,6 +28,7 @@ export function renderProfile(paths: ProfilePaths): string {
 		"(allow default)",
 		`(deny file-write* (subpath ${sbplString(paths.aiWork)}))`,
 		`(allow file-write* (subpath ${sbplString(paths.outbox)}))`,
+		`(allow file-write* (subpath ${sbplString(paths.claudeSteps)}))`,
 		...paths.guarded.map((path) => `(deny file-write* (literal ${sbplString(path)}))`),
 		"",
 	].join("\n");

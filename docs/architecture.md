@@ -230,8 +230,8 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
    1. A button press goes to its task.
    2. **A reply to a message goes to that message's task,** whether the message is yours or the bot's. This is the sure way to add to a task. If that message became several tasks, the reply joins the one it fits, or it asks. A text reply to a question is a comment on it, as with [Comment].
    3. A command starts a new task of that workflow. Commands are optional shortcuts, and tests use them.
-   4. A message within 10 minutes of a log task goes to that task's workflow, if the workflow can read it. This is "also a banana", without a reply.
-   5. A message goes to a task waiting for your answer, if exactly one is waiting and it asked within 10 minutes.
+   4. A message goes to a task waiting for your answer, if exactly one is waiting and it asked within 10 minutes. It comes before rule 5, so a typed "no" to "Is this your body weight?" answers the question, and never changes the weight logged a minute before (ADR 7).
+   5. A message within 10 minutes of a log task goes to that task's workflow, if the workflow can read it. This is "also a banana", without a reply. A message bound this way can change that log, but never remove it: only a reply to the log removes it.
    6. Anything else is read (step 3).
 
    Every decision is logged, and the nightly report shows them so you can correct them.
@@ -1064,7 +1064,7 @@ private-ai/
 5. **One planning path.** The task is the unit of work, and the typed plan is the only planning path. Workflows are fixed plans.
 6. **Context: one builder, with the usual compaction first.** Code builds each task's context from labelled memory, with one builder for every moment: a step's start, its resume, its compaction point, and each request. Milestone 1 uses the start and the resume, and sessions compact as usual, the local model's early. The other two moments are wired behind a setting, so ranked memory, digests and rebuilding before every request are strategies of the same builder, measured against this baseline. A waiting task is a record, not an open session.
 7. **Binding and reading.**
-   - Rules come first: button, reply-to (any message, yours or the bot's), command, recent log, pending question.
+   - Rules come first: button, reply-to (any message, yours or the bot's), command, pending question, recent log.
    - Code reads the message first. The local model always checks that reading against the whole message, may overrule it, and may split the message into parts, each its own task.
    - When unsure, it asks with the two likeliest readings, plus [Comment]. It never guesses.
    - The local model writes the replies, and code checks every number in them.

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type Roots,
 	buildSettings,
+	claudeTempFolder,
 	configDir,
 	guardPath,
 	readSetupConfig,
@@ -53,10 +54,20 @@ const settingsOnDisk = (): Settings => {
 describe("the settings", () => {
 	it("denies reads of the home folder and allows back ~/AI_Work and the tool folders only", () => {
 		const settings = settingsOnDisk();
-		expect(settings.sandbox.filesystem.denyRead).toEqual([base]);
-		expect(settings.sandbox.filesystem.allowRead).toEqual([roots.aiWork, join(base, ".npm")]);
+		expect(settings.sandbox.filesystem.denyRead).toEqual([base, "/private/tmp", "/private/var/folders"]);
+		expect(settings.sandbox.filesystem.allowRead).toEqual([roots.aiWork, join(base, ".npm"), claudeTempFolder(process.getuid?.())]);
 		expect(settings.sandbox.filesystem.allowWrite).toEqual([roots.aiWork]);
 		expect(settings.sandbox.allowUnsandboxedCommands).toBe(false);
+	});
+
+	it("allows commands to reach localhost, with no proxy", () => {
+		const settings = settingsOnDisk() as unknown as { sandbox: { network: Record<string, unknown> } };
+		expect(settings.sandbox.network).toEqual({ allowLocalBinding: true });
+	});
+
+	it("names Claude Code's temporary folder for the user, and needs a user id", () => {
+		expect(claudeTempFolder(501)).toBe("/private/tmp/claude-501");
+		expect(() => claudeTempFolder(undefined)).toThrow("no user id");
 	});
 
 	it("denies your data, and the Garmin server, in its permissions", () => {
@@ -69,6 +80,8 @@ describe("the settings", () => {
 	it("runs the hook on every file tool, and blocks the call if the hook fails", () => {
 		const [group] = settingsOnDisk().hooks.PreToolUse;
 		expect(group?.matcher).toContain("NotebookEdit");
+		expect(group?.matcher).toContain("WebFetch");
+		expect(group?.hooks[0]?.command).toContain(` ${CONFIG.network.privatePorts[0]}`);
 		expect(group?.hooks[0]?.command).toContain(guardPath(roots));
 		expect(group?.hooks[0]?.command).toContain(roots.aiWork);
 		expect(group?.hooks[0]?.onFailure).toBe("block");

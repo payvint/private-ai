@@ -28,7 +28,7 @@ describe("a question answered while the sweep sends the one before it", () => {
 					return chat.api.sendMessage(chatId, text, options);
 				},
 			} as unknown as Api;
-			const routes: Routes = { api, db, runtime: undefined as unknown as Runtime, settingsPath: "", photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined };
+			const routes: Routes = { api, db, runtime: undefined as unknown as Runtime, photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined };
 			expect(await sweepQuestions(routes, 1)).toBe(1);
 			expect(chat.sent.map((sent) => sent.text)).toEqual(["First?"]);
 		} finally {
@@ -42,29 +42,27 @@ describe("sending the questions the tasks ask", () => {
 	let db: DatabaseSync;
 	let chat: ReturnType<typeof fakeChat>;
 	let routes: Routes;
-	let settings: string;
 
 	beforeEach(() => {
 		scratch = testDatabase();
 		db = scratch.db;
 		chat = fakeChat();
-		settings = `${scratch.folder}/settings.json`;
-		routes = { api: chat.api, db, runtime: undefined as unknown as Runtime, settingsPath: settings, photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined };
+		routes = { api: chat.api, db, runtime: undefined as unknown as Runtime, photosFolder: "", maxFileBytes: 0, onMessage: async () => undefined };
 		createTask(db, { id: "1", plan: {}, at: AT });
 		questionLog(db).asked(1, "read", "Which one?", AT, ["first", "second"]);
 	});
 	afterEach(() => scratch.remove());
 
 	it("a sweep sends each unsent question once, to the paired chat", async () => {
-		pairChat(settings, 7);
-		expect(await sweepPaired(routes, settings)).toBe(1);
-		expect(await sweepPaired(routes, settings)).toBe(0);
+		pairChat(db, 7);
+		expect(await sweepPaired(routes)).toBe(1);
+		expect(await sweepPaired(routes)).toBe(0);
 		expect(chat.sent).toHaveLength(1);
 		expect(chat.sent[0]).toMatchObject({ chatId: 7, text: "Which one?" });
 	});
 
 	it("with no chat paired, nothing is sent", async () => {
-		expect(await sweepPaired(routes, settings)).toBe(0);
+		expect(await sweepPaired(routes)).toBe(0);
 		expect(chat.sent).toEqual([]);
 	});
 
@@ -76,8 +74,8 @@ describe("sending the questions the tasks ask", () => {
 	it("the sweeper sends on each tick, sends nothing while paused, and goes on after a resume", async () => {
 		vi.useFakeTimers();
 		try {
-			pairChat(settings, 7);
-			const sweeper = startSweeper({ routes, settingsPath: settings, log: fakeLog(), everyMs: 1000 });
+			pairChat(db, 7);
+			const sweeper = startSweeper({ routes, log: fakeLog(), everyMs: 1000 });
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(chat.sent).toHaveLength(1);
 			createTask(db, { id: "2", plan: {}, at: AT });
@@ -97,7 +95,7 @@ describe("sending the questions the tasks ask", () => {
 	it("a failed send is logged, and the next tick sends the question", async () => {
 		vi.useFakeTimers();
 		try {
-			pairChat(settings, 7);
+			pairChat(db, 7);
 			let failures = 1;
 			const flaky = {
 				sendMessage: (chatId: number, text: string, options: { replyTo?: number; markup?: unknown }) => {
@@ -109,7 +107,7 @@ describe("sending the questions the tasks ask", () => {
 				},
 			} as unknown as Api;
 			const log = fakeLog();
-			const sweeper = startSweeper({ routes: { ...routes, api: flaky }, settingsPath: settings, log, everyMs: 1000 });
+			const sweeper = startSweeper({ routes: { ...routes, api: flaky }, log, everyMs: 1000 });
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(log.events[0]).toMatchObject({ level: "warn", component: "intake" });
 			expect(chat.sent).toHaveLength(0);

@@ -22,9 +22,12 @@ beforeEach(() => {
 		node: process.execPath,
 		home: scratch.path,
 		user: "test-user",
+		tmp: join(scratch.path, "PrivateAI", "tmp"),
+		claudeSteps: join(scratch.path, "steps"),
 	};
 	mkdirSync(roots.logs, { recursive: true });
 	mkdirSync(roots.launchAgents, { recursive: true });
+	mkdirSync(roots.claudeSteps, { recursive: true });
 });
 
 afterEach(() => {
@@ -45,6 +48,12 @@ describe("the service's sandbox profile and launchd entry", () => {
 		]);
 	});
 
+	it("sets the service's temporary folder as TMPDIR in the entry", () => {
+		const files = renderServiceFiles(roots);
+		expect(files.plist).toContain("<key>TMPDIR</key>");
+		expect(files.plist).toContain(roots.tmp);
+	});
+
 	it("renders an entry with the label, the program, the logs, and your login and home", () => {
 		const files = renderServiceFiles(roots);
 		expect(files.plistPath.endsWith(`${CONFIG.launchd.serviceLabel}.plist`)).toBe(true);
@@ -60,6 +69,7 @@ describe("the service's sandbox profile and launchd entry", () => {
 		expect(files.profile).toContain("(allow default)");
 		expect(files.profile).toContain(realpathSync(roots.aiWork));
 		expect(files.profile).toContain(realpathSync(roots.outbox));
+		expect(files.profile).toContain(realpathSync(roots.claudeSteps));
 		expect(files.profile).toContain(files.plistPath);
 	});
 

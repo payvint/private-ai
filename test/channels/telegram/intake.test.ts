@@ -51,7 +51,7 @@ describe("the Telegram intake", () => {
 
 	beforeEach(() => {
 		t = testDatabase();
-		folders = { config: join(t.folder, "config"), settings: join(t.folder, "config", "settings.json"), data: join(t.folder, "data") };
+		folders = { config: join(t.folder, "config"), data: join(t.folder, "data") };
 		mkdirSync(folders.config, { recursive: true });
 		log = fakeLog();
 		runtime = fakeRuntime();
@@ -112,7 +112,7 @@ describe("the Telegram intake", () => {
 
 	it("with a token, it registers the commands, polls, and hands a paired chat's message to the workflows", async () => {
 		writeToken(0o600);
-		pairChat(folders.settings, 1);
+		pairChat(t.db, 1);
 		const fetch = telegramFetch([[textUpdate(10, 1, "hello")]]);
 		const intake = await telegramIntake(context(), folders, fetch.fetch);
 		intake.pause();

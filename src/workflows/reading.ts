@@ -8,6 +8,7 @@
  */
 import { CONFIG } from "../config.ts";
 import { buildContext, type Moment } from "../context/builder.ts";
+import type { Effects } from "../core/effects.ts";
 import type { Kind, Move, PhaseContext, TaskRef } from "../core/runtime/types.ts";
 import { isClearWeight } from "../intake/clear-weight.ts";
 import { type DraftWeight, isWeightTrendAsk } from "../intake/draft.ts";
@@ -15,18 +16,22 @@ import { judge, type Overrule, type Part, type Verdict } from "../intake/judge.t
 import { type ScoredDraft, scoreDrafts } from "../intake/score.ts";
 import { type CheckVerdict, type ModelReading, READING, type Unit } from "../intake/reading-schema.ts";
 import { lastReading, recordDecision } from "../store/decisions.ts";
+import { questionsAsked } from "../store/questions.ts";
 import type { Bound } from "./bound.ts";
 import { bodyCheck } from "./body-check.ts";
-import { localStep, mark, type Message, say, startTask, type WorkflowDeps } from "./deps.ts";
+import { localStep, type Message, type WorkflowDeps } from "./deps.ts";
+import { effectsFor } from "./effects.ts";
 import { partText } from "./part.ts";
 import { READING_GOAL, READING_RULES } from "./prompts.ts";
 import { fill, formatKg } from "./text.ts";
-import { kgOf, storeWeight } from "./weight.ts";
+import { kgOf } from "./weight.ts";
 
 export interface ReadingInput extends Message {
 	text: string;
 	drafts: DraftWeight[];
 	bound?: Bound;
+	/** When you sent the message, as an ISO string. A task started before ticket 39 has none. */
+	sentAt?: string;
 }
 
 /** What a question keeps for its answer: the labels that were offered, the reading behind each one, and whether it asks yes or no. */
@@ -34,6 +39,26 @@ interface Pending {
 	labels: string[];
 	readings: Part[][];
 	yesNo?: boolean;
+}
+
+/** The kinds a reading starts: the trend answer and the weight plan. */
+export interface ReadingKinds {
+	trend: Kind;
+	weight: Kind;
+}
+
+/** What a phase of a reading works with: the workflow, the task, its message, and the effects of this phase (ticket 41). */
+interface Run {
+	deps: WorkflowDeps;
+	kinds: ReadingKinds;
+	task: TaskRef;
+	input: ReadingInput;
+	effects: Effects;
+}
+
+function runOf(deps: WorkflowDeps, kinds: ReadingKinds, context: PhaseContext, step: string): Run {
+	const task = context.task;
+	return { deps, kinds, task, input: context.input as ReadingInput, effects: effectsFor(deps, task, step) };
 }
 
 /** A weight part with its value and unit. The judge only lets these through. */
@@ -85,6 +110,18 @@ async function readOnce(
 	return (await localStep(deps, task, moment === "start" ? "read" : "after", built, READING)) as ModelReading | undefined;
 }
 
+/** A weight plan's input: the weight the reading found, with the message's bound. */
+function weightInput(input: ReadingInput, part: WeightPart): unknown {
+	return {
+		chatId: input.chatId,
+		messageId: input.messageId,
+		value: part.value,
+		unit: part.unit,
+		...(input.bound === undefined ? {} : { bound: input.bound }),
+		...(input.sentAt === undefined ? {} : { sentAt: input.sentAt }),
+	};
+}
+
 /** A trend question's input: its own words, with the message's bound. */
 function trendInput(input: ReadingInput, part: Part): unknown {
 	return {
@@ -92,6 +129,7 @@ function trendInput(input: ReadingInput, part: Part): unknown {
 		messageId: input.messageId,
 		text: part.text,
 		...(input.bound === undefined ? {} : { bound: input.bound }),
+		...(input.sentAt === undefined ? {} : { sentAt: input.sentAt }),
 	};
 }
 
@@ -103,9 +141,9 @@ function logDecision(deps: WorkflowDeps, task: TaskRef, detail: unknown, overrul
 }
 
 /** Says why a message failed, and marks the message as failed. */
-async function failWith(deps: WorkflowDeps, task: TaskRef, input: ReadingInput, text: string): Promise<Move> {
-	await say(deps, task, input, text);
-	await mark(deps, input, CONFIG.telegram.reactions.failure);
+async function failWith(run: Run, text: string): Promise<Move> {
+	await run.effects.reply(run.input, text);
+	await run.effects.react(run.input, CONFIG.telegram.reactions.failure);
 	return { move: "finish", result: "failed" };
 }
 
@@ -116,25 +154,25 @@ function askMove(deps: WorkflowDeps, labels: string[], question = CONFIG.intake.
 }
 
 /**
- * Acts on the parts of a reading in one phase. A body weight is stored before the reply goes out. A trend question starts its own
- * answer, which replies on its own. Every other part is said in one reply, one line each.
+ * Acts on the parts of a reading in one phase. A body weight starts its own plan, which stores it and replies on its own. A trend
+ * question starts its own answer, which replies on its own. Every other part is said in one reply, one line each.
  */
-async function actOn(deps: WorkflowDeps, trend: Kind, task: TaskRef, input: ReadingInput, parts: readonly Part[]): Promise<Move> {
+async function actOn(run: Run, parts: readonly Part[]): Promise<Move> {
+	const { effects, input, kinds } = run;
 	const lines: string[] = [];
 	for (const part of parts) {
 		if (isWeight(part)) {
-			const kg = storeWeight(deps, task, part.value, part.unit);
-			lines.push(fill(CONFIG.weight.storedLine, { kg }));
+			await effects.startTask(kinds.weight, weightInput(input, part), { message: input, role: "origin", at: input.sentAt });
 		} else if (part.kind === "question or request" && isWeightTrendAsk(part.text)) {
-			await startTask(deps, trend, trendInput(input, part), { message: input, role: "origin" });
+			await effects.startTask(kinds.trend, trendInput(input, part), { message: input, role: "origin", at: input.sentAt });
 		} else {
 			lines.push(partText(part));
 		}
 	}
 	const unique = [...new Set(lines)];
 	if (unique.length > 0) {
-		await say(deps, task, input, unique.join("\n"));
-		await mark(deps, input, CONFIG.telegram.reactions.success);
+		await effects.reply(input, unique.join("\n"));
+		await effects.react(input, CONFIG.telegram.reactions.success);
 	}
 	return { move: "finish", result: "split" };
 }
@@ -167,9 +205,9 @@ function askWhichWeight(deps: WorkflowDeps, task: TaskRef, verdict: TwoWeights):
 }
 
 /** The weight is not logged, and the reply says so. Used when the person chooses "not a weight" for a weight alone. */
-async function notLogged(deps: WorkflowDeps, task: TaskRef, input: ReadingInput): Promise<Move> {
-	await say(deps, task, input, CONFIG.weight.notBodyWeightText);
-	await mark(deps, input, CONFIG.telegram.reactions.success);
+async function notLogged(run: Run): Promise<Move> {
+	await run.effects.reply(run.input, CONFIG.weight.notBodyWeightText);
+	await run.effects.react(run.input, CONFIG.telegram.reactions.success);
 	return { move: "finish", result: "not body weight" };
 }
 
@@ -177,35 +215,29 @@ async function notLogged(deps: WorkflowDeps, task: TaskRef, input: ReadingInput)
  * A split: a first reading checks any weight before it is stored. A weight is stored only when the code rule says it is clear and
  * the check says it is the person's own body weight. A comment's reading is never stored as a weight: a weight in it is asked about.
  */
-async function splitMove(
-	deps: WorkflowDeps,
-	trend: Kind,
-	task: TaskRef,
-	input: ReadingInput,
-	parts: readonly Part[],
-	overrules: readonly Overrule[],
-	checked: boolean,
-): Promise<Move> {
+async function splitMove(run: Run, parts: readonly Part[], overrules: readonly Overrule[], checked: boolean): Promise<Move> {
+	const { deps, task, input } = run;
 	const weight = parts.find(isWeight);
 	if (!checked && weight !== undefined) return askWeight(deps, task, weight, parts, "unsure", overrules);
 	if (checked && weight !== undefined) {
 		const verdict = await bodyCheck(deps, task, input, weight.value, weight.unit);
 		if (verdict === undefined) {
 			logDecision(deps, task, { status: "failed", reason: "the body check gave no answer" });
-			return failWith(deps, task, input, CONFIG.intake.readFailedText);
+			return failWith(run, CONFIG.intake.readFailedText);
 		}
 		const clear = isClearWeight(input.text, input.drafts, CONFIG.weight.clearWords);
 		if (!clear || verdict !== "body") return askWeight(deps, task, weight, parts, verdict, overrules);
 	}
 	const scores = scoredOf(input).map(({ value, unit, score, candidate }) => ({ value, unit, score, candidate }));
 	logDecision(deps, task, { status: "split", parts, scores }, overrules);
-	return actOn(deps, trend, task, input, parts);
+	return actOn(run, parts);
 }
 
 /** Acts on the judge's verdict. `checked` is true on a first reading. After a comment it is false: the comment is the answer. */
-async function decide(deps: WorkflowDeps, trend: Kind, task: TaskRef, input: ReadingInput, model: ModelReading, checked: boolean): Promise<Move> {
+async function decide(run: Run, model: ModelReading, checked: boolean): Promise<Move> {
+	const { deps, task, input } = run;
 	const verdict: Verdict = judge(candidatesOf(input), model, CONFIG.intake.choices);
-	if (verdict.status === "split") return splitMove(deps, trend, task, input, verdict.parts, verdict.overrules, checked);
+	if (verdict.status === "split") return splitMove(run, verdict.parts, verdict.overrules, checked);
 	if (verdict.status === "two weights") return askWhichWeight(deps, task, verdict);
 	if (verdict.status === "ask" && checked) {
 		const pending: Pending = { labels: verdict.labels, readings: verdict.readings };
@@ -214,18 +246,18 @@ async function decide(deps: WorkflowDeps, trend: Kind, task: TaskRef, input: Rea
 	}
 	const reason = verdict.status === "failed" ? verdict.reason : "still unsure after a comment";
 	logDecision(deps, task, { status: "failed", reason });
-	return failWith(deps, task, input, verdict.status === "failed" ? CONFIG.intake.readFailedText : CONFIG.intake.stillUnsureText);
+	return failWith(run, verdict.status === "failed" ? CONFIG.intake.readFailedText : CONFIG.intake.stillUnsureText);
 }
 
 /** The first phase: code's draft and the model's check, judged. */
-async function readPhase(deps: WorkflowDeps, trend: Kind, context: PhaseContext): Promise<Move> {
-	const input = context.input as ReadingInput;
-	const model = await readOnce(deps, context.task, input, "start");
+async function readPhase(deps: WorkflowDeps, kinds: ReadingKinds, context: PhaseContext): Promise<Move> {
+	const run = runOf(deps, kinds, context, "read");
+	const model = await readOnce(deps, run.task, run.input, "start");
 	if (model === undefined) {
-		logDecision(deps, context.task, { status: "failed", reason: "the model gave no reading" });
-		return failWith(deps, context.task, input, CONFIG.intake.readFailedText);
+		logDecision(deps, run.task, { status: "failed", reason: "the model gave no reading" });
+		return failWith(run, CONFIG.intake.readFailedText);
 	}
-	return decide(deps, trend, context.task, input, model, true);
+	return decide(run, model, true);
 }
 
 /**
@@ -242,37 +274,41 @@ function choiceIndex(answer: string, pending: Pending | undefined): number | und
 	return undefined;
 }
 
-/** The phase after a question: a button or a typed yes or no picks its reading; a comment is read once more, as the answer. */
-async function afterPhase(deps: WorkflowDeps, trend: Kind, context: PhaseContext): Promise<Move> {
-	const input = context.input as ReadingInput;
+/**
+ * The phase after a question: a button or a typed yes or no picks its reading; a comment is read once more, as the answer. The
+ * phase can run once per question, so its effects are keyed by the number of questions asked: "after.1", "after.2".
+ */
+async function afterPhase(deps: WorkflowDeps, kinds: ReadingKinds, context: PhaseContext): Promise<Move> {
+	const run = runOf(deps, kinds, context, `after.${questionsAsked(deps.db, context.task)}`);
+	const { task, input } = run;
 	if (context.answer === undefined) {
-		logDecision(deps, context.task, { status: "expired" });
-		return failWith(deps, context.task, input, CONFIG.intake.expiredText);
+		logDecision(deps, task, { status: "expired" });
+		return failWith(run, CONFIG.intake.expiredText);
 	}
-	const pending = lastReading(deps.db, String(context.task)) as Pending | undefined;
+	const pending = lastReading(deps.db, String(task)) as Pending | undefined;
 	const index = choiceIndex(context.answer, pending);
 	const parts = index === undefined ? undefined : pending?.readings?.[index];
 	if (parts !== undefined && index !== undefined) {
-		logDecision(deps, context.task, { status: "chosen", label: context.answer });
-		if (parts.length === 0) return notLogged(deps, context.task, input);
-		return actOn(deps, trend, context.task, input, parts);
+		logDecision(deps, task, { status: "chosen", label: context.answer });
+		if (parts.length === 0) return notLogged(run);
+		return actOn(run, parts);
 	}
-	const model = await readOnce(deps, context.task, input, "resume", { text: CONFIG.intake.unsureText, answer: context.answer });
+	const model = await readOnce(deps, task, input, "resume", { text: CONFIG.intake.unsureText, answer: context.answer });
 	if (model === undefined) {
-		logDecision(deps, context.task, { status: "failed", reason: "the model gave no reading for the comment" });
-		return failWith(deps, context.task, input, CONFIG.intake.readFailedText);
+		logDecision(deps, task, { status: "failed", reason: "the model gave no reading for the comment" });
+		return failWith(run, CONFIG.intake.readFailedText);
 	}
-	return decide(deps, trend, context.task, input, model, false);
+	return decide(run, model, false);
 }
 
-export function readingKind(deps: WorkflowDeps, trend: Kind): Kind {
+export function readingKind(deps: WorkflowDeps, kinds: ReadingKinds): Kind {
 	return {
 		name: "reading",
 		version: 1,
 		first: "read",
 		phases: {
-			read: (context) => readPhase(deps, trend, context),
-			after: (context) => afterPhase(deps, trend, context),
+			read: (context) => readPhase(deps, kinds, context),
+			after: (context) => afterPhase(deps, kinds, context),
 		},
 	};
 }

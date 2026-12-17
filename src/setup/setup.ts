@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG } from "../config.ts";
+import { CONFIG, paths } from "../config.ts";
 import { installServiceFiles } from "../host/install.ts";
 import { privateFolder } from "../store/files.ts";
 import { buildSettings, configDir, guardPath, type Roots, writeConfig } from "./claude-code.ts";
@@ -38,6 +38,8 @@ export const folderStep: Step = {
 		privateFolder(roots.privateDir);
 		privateFolder(data);
 		privateFolder(config);
+		privateFolder(join(data, CONFIG.folders.tmp));
+		privateFolder(paths(process.env, roots.home).claudeSteps);
 		const releases = join(roots.live, CONFIG.folders.releases);
 		const outbox = join(roots.live, CONFIG.folders.outbox);
 		for (const folder of [roots.live, releases, outbox]) mkdirSync(folder, { recursive: true });
@@ -79,6 +81,8 @@ export const serviceStep: Step = {
 			aiWork: roots.aiWork,
 			outbox: join(roots.live, CONFIG.folders.outbox),
 			live: roots.live,
+			tmp: join(roots.privateDir, CONFIG.folders.tmp),
+			claudeSteps: paths(process.env, roots.home).claudeSteps,
 			logs,
 			launchAgents: join(roots.home, "Library", "LaunchAgents"),
 			node: roots.node,

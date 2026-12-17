@@ -74,6 +74,14 @@ describe("the notes while a task works", () => {
 		expect(await sweepNotes(w.host())).toBe(0);
 	});
 
+	it("a working note of a fixed plan names its step and the step's label", async () => {
+		w.start("1");
+		await w.clock.advance(10 * MIN);
+		const stepOf = () => ({ n: 1, total: 2, label: "storing your weight" });
+		expect(await sweepNotes({ ...w.host(), stepOf })).toBe(1);
+		expect(texts(w.chat.sent)).toEqual(["Still working (10 min): step 1 of 2, storing your weight."]);
+	});
+
 	it("a task that was away gets one catch-up note at once, not a burst", async () => {
 		w.start("1");
 		await w.clock.advance(45 * MIN);

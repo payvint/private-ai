@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openDatabase } from "../../src/store/database.ts";
+import { openDatabase, openServiceDatabase } from "../../src/store/database.ts";
 import { MIGRATIONS, userVersion } from "../../src/store/migrations.ts";
 import { createTask } from "../../src/store/tasks.ts";
 import { count, modeOf, scratchFolder } from "../helpers.ts";
@@ -86,5 +86,36 @@ describe("openDatabase", () => {
 		expect(count(db, "b")).toBe(0);
 		expect(existsSync(path)).toBe(true);
 		db.close();
+	});
+});
+
+describe("openServiceDatabase", () => {
+	let scratch: ReturnType<typeof scratchFolder>;
+	beforeEach(() => {
+		scratch = scratchFolder("private-ai-store-");
+	});
+	afterEach(() => scratch.remove());
+
+	it("opens a database at this code's version without changing it", () => {
+		const path = join(scratch.path, "private-ai.db");
+		openDatabase(path).close();
+		const db = openServiceDatabase(path);
+		expect(userVersion(db)).toBe(MIGRATIONS.length);
+		db.close();
+	});
+
+	it("refuses a database at another version, and leaves it at that version", () => {
+		const path = join(scratch.path, "private-ai.db");
+		openDatabase(path, MIGRATIONS.slice(0, 2)).close();
+		expect(() => openServiceDatabase(path)).toThrow("store.version_mismatch");
+		const db = openDatabase(path, MIGRATIONS.slice(0, 2));
+		expect(userVersion(db)).toBe(2);
+		db.close();
+	});
+
+	it("refuses a database that does not exist, and creates nothing", () => {
+		const path = join(scratch.path, "none.db");
+		expect(() => openServiceDatabase(path)).toThrow("store.missing");
+		expect(existsSync(path)).toBe(false);
 	});
 });

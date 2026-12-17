@@ -12,6 +12,8 @@ export interface TgPhoto {
 export interface TgMessage {
 	message_id: number;
 	chat: TgChat;
+	/** When you sent it: seconds since 1970, UTC. */
+	date: number;
 	text?: string;
 	photo?: TgPhoto[];
 	reply_to_message?: { message_id: number; chat: TgChat };

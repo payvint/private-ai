@@ -33,12 +33,17 @@ export interface WorkflowDeps {
 	now: () => Date;
 	ports: Ports;
 	runtime: () => Runtime;
+	/** The zone a local day is counted in (undefined = the Mac's zone). */
+	zone?: string;
 }
 
-/** The task kinds the intake starts: the reading, and the trend answer. */
+/** The task kinds the intake starts: the reading, the trend answer, and the weight store. `amends` maps a kind's label, such as
+ * "weight@1", to the kind that amends it: a follow-up to such a task starts that kind (ticket 43). */
 export interface Kinds {
 	reading: Kind;
 	trend: Kind;
+	weight: Kind;
+	amends: Readonly<Record<string, Kind>>;
 }
 
 /** A message in a chat, by its chat and message IDs. */
@@ -49,7 +54,7 @@ export interface Message {
 
 /** How a task is linked to a message: an origin is a message the user sees as the task's own (the reply goes there); an ask is a
  * message a reading task read, kept only so its question is a reply to it. */
-export type Link = { message: Message; role: "origin" | "ask" };
+export type Link = { message: Message; role: "origin" | "ask"; at?: string };
 
 /** The kind's name and version, as the runtime and the store name it, such as "reading@1". */
 export function labelOf(kind: Kind): string {
@@ -88,7 +93,7 @@ export async function startTask(deps: WorkflowDeps, kind: Kind, input: unknown, 
 			task: String(task),
 			role: link.role,
 			kind: labelOf(kind),
-			at,
+			at: link.at ?? at,
 		});
 	}
 	return task;
@@ -116,6 +121,7 @@ export async function localStep(
 		items: built.items,
 		schema,
 		manifest: built.manifest,
+		texts: built.texts,
 		...(temperature === undefined ? {} : { temperature }),
 	};
 	let outcome = await runStep(gateway, request);

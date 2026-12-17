@@ -1,6 +1,6 @@
 /**
  * The Telegram intake (ticket 11): the service's only poller. The host calls it once the database and the task runtime are
- * open. With no token file it does nothing, so the service still runs; a bad token or a settings error is logged by code.
+ * open. With no token file it does nothing, so the service still runs; a bad token or a pairing error is logged by code.
  * Commands are registered with Telegram at each start.
  */
 import { join } from "node:path";
@@ -11,10 +11,10 @@ import { readToken } from "./token.ts";
 import { handleRow, type Routes } from "./route.ts";
 import { startPoller } from "./poll.ts";
 import { startSweeper } from "../../intake/sweep.ts";
+import { movePairing } from "./pairing-move.ts";
 
 export interface TelegramFolders {
 	config: string;
-	settings: string;
 	data: string;
 }
 
@@ -22,6 +22,7 @@ const NO_INTAKE: Intake = { pause: () => undefined, resume: () => undefined, sto
 
 export async function telegramIntake(context: IntakeContext, folders: TelegramFolders, fetchImpl: typeof fetch = fetch): Promise<Intake> {
 	const log = context.log;
+	movePairing(context.db, log, folders.config);
 	let token: string | undefined;
 	try {
 		token = readToken(join(folders.config, CONFIG.telegram.tokenFile));
@@ -44,7 +45,6 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 		api,
 		db: context.db,
 		runtime: context.runtime,
-		settingsPath: folders.settings,
 		photosFolder: join(folders.data, CONFIG.telegram.photosFolder),
 		maxFileBytes: CONFIG.telegram.maxFileBytes,
 		onMessage: (incoming) => context.workflows.take(incoming),
@@ -54,7 +54,6 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 	const poller = startPoller({
 		api,
 		db: context.db,
-		settingsPath: folders.settings,
 		now: context.now,
 		log,
 		timeoutSeconds: CONFIG.telegram.pollTimeoutSeconds,
@@ -68,7 +67,7 @@ export async function telegramIntake(context: IntakeContext, folders: TelegramFo
 		log.write({ level: "warn", component: "telegram", code: errorCode(error) });
 	});
 	// The questions the tasks ask are sent from here, on an interval, to the paired chat.
-	const sweeper = startSweeper({ routes, settingsPath: folders.settings, log, everyMs: CONFIG.intake.sweepMs });
+	const sweeper = startSweeper({ routes, log, everyMs: CONFIG.intake.sweepMs });
 	log.write({ level: "info", component: "telegram", code: "telegram.start" });
 	return {
 		pause: () => {

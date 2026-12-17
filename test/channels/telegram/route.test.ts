@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../../../src/config.ts";
 import { errorCode } from "../../../src/channels/telegram/api.ts";
 import { type Incoming, handleRow, type Routes, sendQuestion } from "../../../src/channels/telegram/route.ts";
-import { pairedChat, readSettings } from "../../../src/channels/telegram/pairing.ts";
+import { pairedChat } from "../../../src/channels/telegram/pairing.ts";
+import { readPairing } from "../../../src/store/pairing.ts";
 import { createTask } from "../../../src/store/tasks.ts";
 import { questionLog } from "../../../src/store/questions.ts";
 import { modeOf } from "../../helpers.ts";
@@ -31,7 +32,6 @@ describe("routing a saved update", () => {
 	let runtime: ReturnType<typeof fakeRuntime>;
 	let incoming: Incoming[];
 	let routes: Routes;
-	let settingsPath: string;
 	let photosFolder: string;
 
 	beforeEach(() => {
@@ -39,13 +39,11 @@ describe("routing a saved update", () => {
 		api = new FakeTelegram();
 		runtime = fakeRuntime();
 		incoming = [];
-		settingsPath = join(t.folder, "config", "settings.json");
 		photosFolder = join(t.folder, "data", "photos");
 		routes = {
 			api,
 			db: t.db,
 			runtime: runtime.runtime,
-			settingsPath,
 			photosFolder,
 			maxFileBytes: 10,
 			onMessage: async (event) => {
@@ -65,7 +63,7 @@ describe("routing a saved update", () => {
 
 	it("a plain message goes to onMessage with its text and IDs", async () => {
 		await handleRow(routes, rowOf(textUpdate(3, 1, "hello")));
-		expect(incoming).toEqual([{ updateId: 3, chatId: 1, messageId: 3, text: "hello", command: undefined, photo: undefined }]);
+		expect(incoming).toEqual([{ updateId: 3, chatId: 1, messageId: 3, text: "hello", command: undefined, photo: undefined, replyTo: undefined, sentAt: "2026-12-15T08:00:00.000Z" }]);
 	});
 
 	it("a slash command is passed on by its name", async () => {
@@ -74,7 +72,7 @@ describe("routing a saved update", () => {
 	});
 
 	it("a message with no text and no photo is still passed on", async () => {
-		await handleRow(routes, rowOf({ update_id: 6, message: { message_id: 6, chat: { id: 1 } } }));
+		await handleRow(routes, rowOf({ update_id: 6, message: { message_id: 6, chat: { id: 1 }, date: 1 } }));
 		expect(incoming[0]).toMatchObject({ text: undefined, command: undefined });
 	});
 
@@ -206,14 +204,14 @@ describe("routing a saved update", () => {
 
 	it("the pairing code from a chat pairs it, and the reply quotes the code", async () => {
 		await handleRow(routes, { updateId: 20, body: JSON.stringify({ kind: "pair", chatId: 55, messageId: 19 }) });
-		expect(pairedChat(readSettings(settingsPath))).toBe(55);
+		expect(pairedChat(readPairing(t.db))).toBe(55);
 		expect(api.sent.at(-1)).toMatchObject({ chatId: 55, text: CONFIG.telegram.pairedText, replyTo: 19 });
 	});
 
 	it("a second chat is refused once another is paired, and the first stays paired", async () => {
 		await handleRow(routes, { updateId: 21, body: JSON.stringify({ kind: "pair", chatId: 55, messageId: 1 }) });
 		await handleRow(routes, { updateId: 22, body: JSON.stringify({ kind: "pair", chatId: 66, messageId: 2 }) });
-		expect(pairedChat(readSettings(settingsPath))).toBe(55);
+		expect(pairedChat(readPairing(t.db))).toBe(55);
 		expect(api.sent.at(-1)).toMatchObject({ chatId: 66, text: CONFIG.telegram.pairFailedText });
 	});
 

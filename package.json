@@ -22,12 +22,12 @@
 		"spike": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/claude-query.ts",
 		"canary": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/canary.ts",
 		"setup": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/setup.ts",
-		"report:stub": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/spike/report-stub.ts",
 		"deploy": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/deploy.ts",
 		"rollback": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/rollback.ts",
 		"pause": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/control.ts pause",
 		"resume": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/control.ts resume",
 		"status": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/status.ts",
+		"logs": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/logs.ts",
 		"pair": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/pair.ts",
 		"dev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/dev.ts"
 	},

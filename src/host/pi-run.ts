@@ -1,5 +1,5 @@
 /**
- * The spike's stub host, for one prompt (architecture, section 3): it opens pi's SDK over the local model's folder,
+ * The service's pi session, for one prompt (architecture, section 3): it opens pi's SDK over the local model's folder,
  * loads the test extension, runs the prompt, and returns the answer. Only the local provider is allowed.
  */
 import {
