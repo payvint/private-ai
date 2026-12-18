@@ -18,7 +18,7 @@ describe("the context builder", () => {
 			"You read one message.",
 			"No tools.",
 			"Ask once when unsure.",
-			"70.2 kg today",
+			"Input:\n70.2 kg today",
 			"Return the parts of the message.",
 		]);
 		expect(built.items.at(-1)?.text).toBe(base.goal);
@@ -54,8 +54,8 @@ describe("the context builder", () => {
 
 	it("rebuilds a resume from the record: the question and the answer are in the brief", () => {
 		const built = buildContext({ ...base, moment: "resume", question: { text: "Which?", answer: "only answer the question" } });
-		const brief = built.items.find((item) => item.text.startsWith("70.2 kg today"));
-		expect(brief?.text).toBe("70.2 kg today\n\nQuestion asked: Which?\nYour answer: only answer the question");
+		const brief = built.items.find((item) => item.text.startsWith("Input:"));
+		expect(brief?.text).toBe("Input:\n70.2 kg today\n\nQuestion asked: Which?\nYour answer: only answer the question");
 		expect(built.manifest.moment).toBe("resume");
 	});
 
@@ -66,7 +66,7 @@ describe("the context builder", () => {
 
 	it("leaves the brief as the message alone at the start, even when a question is given", () => {
 		const built = buildContext({ ...base, question: { text: "Which?" } });
-		expect(built.items.at(-2)?.text).toBe("70.2 kg today");
+		expect(built.items.at(-2)?.text).toBe("Input:\n70.2 kg today");
 	});
 });
 

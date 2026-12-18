@@ -10,7 +10,8 @@ import { WORKFLOWS } from "../intake/reading-schema.ts";
 export function routeRules(workflows: readonly Workflow[]): string {
 	const lines = [
 		"You route one message from a person's chat with their personal assistant to the workflows below. Return only the JSON of the schema.",
-		"The message is the text between the two --- lines. Above it are the recent messages of the chat and the open question, if there is one. They are context only.",
+		"The message is the text after the line Input:, at the end. Above it are the recent messages of the chat and the open question, if there is one. They are context only.",
+		"Return JSON with the fields sure (true or false), parts (a list of objects with kind and text) and alternatives (a list of objects with label and parts, only when sure is false).",
 		"1. Split the message into parts. A part is one thing for one workflow. A message that gives two things, such as a meal and a body weight, has a part for each.",
 		"2. A part's kind is the name of one workflow below, or answer.",
 		"3. A part's text is the whole stretch of the message that belongs to it, copied word for word: all its words, not only its number, such as \"I had rice for breakfast\" or \"my weight is 75 kg\". Words that correct or repeat each other, such as \"two eggs, no, three\", stay one part. Never copy words from the context.",
