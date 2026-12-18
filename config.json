@@ -198,6 +198,14 @@
 	"intake": {
 		"answerMinutes": 60,
 		"choices": 2,
+		"workflows": [
+			{ "kind": "weight", "description": "The person's own body weight: a new one, such as \"I weigh 80 kg\" or a bare \"70.2 kg\", a fix of one they logged, such as \"no 72\", \"sorry, 82\" or \"that wasn't me\". Not the weight of another person, an animal, food, an object or a lift." },
+			{ "kind": "food", "description": "What the person ate or drank: a meal, a snack or a drink, with or without amounts." },
+			{ "kind": "training", "description": "A workout the person did: exercises, sets, reps, the weight lifted, runs, distances and times." },
+			{ "kind": "training plan", "description": "A request to make, change or explain the person's training plan." },
+			{ "kind": "feedback", "description": "The person's opinion of a reply or a plan this assistant gave, such as \"that was wrong\" or \"great plan, thanks\"." },
+			{ "kind": "question or request", "description": "Anything else: a question, a request, a greeting or small talk. This includes questions about the person's own logs, such as how their weight is going, and anything said about the weight of other people, animals or objects." }
+		],
 		"score": { "weight": 2, "self": 1, "other": -4, "object": -4, "candidateAt": -1 },
 		"words": {
 			"weight": ["weight", "weigh", "weighs", "weighed", "weighing"],
@@ -233,8 +241,15 @@
 		"changedLine": "Changed: {kg} kg {day}",
 		"removedLine": "Removed {kg} kg of {day}.",
 		"askBodyText": "Is {kg} kg your body weight?",
+		"askChangeText": "Should I change {old} kg of {day} to {kg} kg?",
+		"askRemoveText": "Should I remove {kg} kg of {day}?",
+		"askWhichText": "Which is your weight: {options}?",
 		"askUnitText": "Is {value} in kg or lb?",
 		"notLoggedText": "I didn't find a body weight to log.",
+		"yesLabel": "Yes",
+		"noLabel": "No",
+		"neitherLabel": "Neither",
+		"stillUnsureText": "I still can't tell which weight you mean, so nothing was changed. Send your weight again to log it.",
 		"reader": { "records": 5, "plausibleKg": [20, 300] }
 	},
 	"reply": {

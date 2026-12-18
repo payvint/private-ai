@@ -73,10 +73,10 @@ export function ageText(ms: number): string {
 	return `${Math.floor(ms / HOUR)} h ago`;
 }
 
-/** One line per entry, such as `you, 3 min ago: no 72` and `bot, 3 min ago: Got it: 70.2 kg today`. Pure: it reads no clock. */
+/** One line per entry, such as `the person, 3 min ago: no 72` and `the assistant, 3 min ago: Got it: 70.2 kg today`. Pure: it reads no clock. */
 export function historyLines(entries: readonly HistoryEntry[], now: Date): string[] {
 	return entries.map((entry) => {
-		const who = entry.fromYou ? "you" : "bot";
+		const who = entry.fromYou ? "the person" : "the assistant";
 		return `${who}, ${ageText(now.getTime() - Date.parse(entry.at))}: ${entry.text}`;
 	});
 }

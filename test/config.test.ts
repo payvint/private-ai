@@ -1,7 +1,7 @@
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OLLAMA_URL, paths } from "../src/config.ts";
+import { CONFIG, DEFAULT_OLLAMA_URL, paths } from "../src/config.ts";
 
 describe("paths", () => {
 	it("defaults to your private folder, the outbox in AI_Work, and the local queue", () => {
@@ -63,5 +63,15 @@ describe("the test setup", () => {
 			expect(path.startsWith(join(homedir(), "PrivateAI"))).toBe(false);
 		}
 		expect(p.ollamaUrl).toBe("http://127.0.0.1:9");
+	});
+});
+
+describe("the answer labels and the still-unsure line", () => {
+	it("the weight answers have their labels and line, as non-empty text", () => {
+		for (const text of [CONFIG.weight.yesLabel, CONFIG.weight.noLabel, CONFIG.weight.neitherLabel, CONFIG.weight.stillUnsureText]) {
+			expect(typeof text).toBe("string");
+			expect(text.trim()).not.toBe("");
+		}
+		expect([CONFIG.weight.yesLabel, CONFIG.weight.noLabel, CONFIG.weight.neitherLabel]).toEqual(["Yes", "No", "Neither"]);
 	});
 });

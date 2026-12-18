@@ -24,7 +24,7 @@ describe("one task per part (ticket 43, ticket 51)", () => {
 	 */
 	it("a weight and a question in one message: two tasks, each replying to the message", async () => {
 		const route = [{ sure: true, parts: [part("weight", "70.2 kg"), part("question or request", "how's my weight going?")], alternatives: [] }];
-		const reader = [{ actions: [{ action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] }];
+		const reader = [{ actions: [{ sure: true, action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] }];
 		h = await harness(byShape(route, reader));
 		await h.workflows.take(h.message(20, "70.2 kg, and how's my weight going?"));
 		await waitFor(() => h.sent.length === 2);
@@ -43,7 +43,7 @@ describe("one task per part (ticket 43, ticket 51)", () => {
 			{ sure: true, parts: [part("weight", "70.2 kg"), part("question or request", "how's my weight going?")], alternatives: [] },
 			{ sure: true, parts: [part("feedback", "thanks")], alternatives: [] },
 		];
-		const reader = [{ actions: [{ action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] }, { actions: [{ action: "change", record: 1, value: 72, quote: "no, 72.0" }] }];
+		const reader = [{ actions: [{ sure: true, action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] }, { actions: [{ sure: true, action: "change", record: 1, value: 72, quote: "no, 72.0" }] }];
 		h = await harness(byShape(route, reader));
 		await h.workflows.take(h.message(20, "70.2 kg, and how's my weight going?"));
 		await waitFor(() => h.sent.length === 2);

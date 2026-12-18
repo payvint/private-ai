@@ -59,6 +59,9 @@ export function byShape(route: object[], reader: object[], seen: LocalChat[] = [
 	};
 }
 
+/** The reader's answer: its actions, each with the words it is based on. Each action is sure unless the test says it is not. */
+export const actions = (...list: Array<Record<string, unknown>>) => ({ actions: list.map((action) => ({ sure: true, ...action })) });
+
 /** The local calls that are router calls, in order. */
 export function routeCalls(seen: LocalChat[]): LocalChat[] {
 	return seen.filter((chat) => shapeOf(chat).includes("sure"));

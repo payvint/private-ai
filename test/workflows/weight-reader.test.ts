@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../../src/config.ts";
 import { checkPlan } from "../../src/core/plan.ts";
 import { catalogOf } from "../../src/ops/catalog.ts";
-import { currentOf } from "../../src/ops/weight-reader.ts";
+import { currentOf, HINTS_HEADER, weightReaderOps } from "../../src/ops/weight-reader.ts";
 import { weightReaderPlan } from "../../src/plans/weight-reader.ts";
 import { createTask } from "../../src/store/tasks.ts";
 import { recordWeight, supersedeRow, weightsSince } from "../../src/store/weights.ts";
 import type { WorkflowDeps } from "../../src/workflows/deps.ts";
+import type { OpContext } from "../../src/core/ops.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
-import { harness, type Harness, part, START } from "./harness.ts";
+import { actions, harness, type Harness, part, START } from "./harness.ts";
+import { fill } from "../../src/workflows/text.ts";
+
+const MINUTE = 60_000;
 
 /** A weight row as the database holds it: its kilograms, the task that stored it, and the task that replaced it. */
 interface Row {
@@ -22,9 +26,7 @@ const READING = { sure: true, parts: [part("weight", "70.2 kg")], alternatives: 
 /** The reader logs the first weight, so every script has this action right after the router's answer. */
 /** The router's answer for one message: one part, of its workflow, with its words. */
 const route = (kind: string, text: string) => ({ sure: true, parts: [part(kind, text)], alternatives: [] });
-const LOG = { actions: [{ action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] };
-/** The model's reply to the weight reader: its actions, each with the words it is based on. */
-const actions = (...list: Array<Record<string, unknown>>) => ({ actions: list });
+const LOG = actions({ action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" });
 /** A reading of a message that is not about a weight: the reader's reply, when the reading runs. */
 const NOTE = (words: string) => ({ sure: true, parts: [part("feedback", words)], alternatives: [] });
 
@@ -33,6 +35,24 @@ function idOf(h: Harness, prefix: string): number {
 	const index = h.sent.findIndex((sent) => sent.text.startsWith(prefix));
 	if (index < 0) throw new Error(`no reply starts with ${prefix}`);
 	return 1001 + index;
+}
+
+/** Sends the reader's open question to the chat with its buttons, as the sweep does. */
+async function sendQuestion(h: Harness): Promise<void> {
+	await waitFor(() => h.db.prepare("SELECT count(*) AS n FROM questions WHERE answered_at IS NULL").get()?.n === 1);
+	await h.sweep();
+}
+
+/** Answers the open question, as the chat does: a button's words, or what you typed. */
+async function answerWith(h: Harness, text: string): Promise<void> {
+	const question = h.db.prepare("SELECT id, task_id FROM questions WHERE answered_at IS NULL ORDER BY id DESC LIMIT 1").get();
+	await h.runtime().answer(Number(question?.task_id), Number(question?.id), text);
+}
+
+/** Logs 70.2 kg from a message of today, and waits for its reply. */
+async function logWeightOf(h: Harness): Promise<void> {
+	await h.workflows.take(h.message(10, "70.2 kg today"));
+	await waitFor(() => h.sent.length === 1);
 }
 
 describe("a message about your weight is read by the weight reader", () => {
@@ -113,24 +133,22 @@ describe("a message about your weight is read by the weight reader", () => {
 		expect(current()).toEqual([80]);
 	});
 
-	it("a model that logs the 120 kg lift gets the question, and nothing is stored", async () => {
+	it("a model that logs the 120 kg lift gets the question with Yes and No, and nothing is stored", async () => {
 		h = await harness([actions({ action: "log", value: 120, unit: "kg", quote: "120 kg" })]);
 		await h.workflows.take(h.message(10, "/weight bench press 120 kg, I weigh 80 kg", { command: "weight" }));
-		await waitFor(() => h.sent.length === 1);
+		await sendQuestion(h);
 		expect(h.sent[0]).toMatchObject({ text: "Is 120.0 kg your body weight?" });
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain(CONFIG.weight.yesLabel);
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain(CONFIG.weight.noLabel);
 		expect(current()).toEqual([]);
 	});
 
-	it("after the reader asks about 120 kg, a plain yes logs it: the quote comes from your earlier message", async () => {
-		h = await harness([
-			actions({ action: "log", value: 120, unit: "kg", quote: "120 kg" }),
-			route("weight", "yes"),
-			actions({ action: "log", value: 120, unit: "kg", quote: "bench press 120 kg" }),
-		]);
+	it("after the reader asks about 120 kg, Yes logs it", async () => {
+		h = await harness([actions({ action: "log", value: 120, unit: "kg", quote: "120 kg" })]);
 		await h.workflows.take(h.message(10, "/weight bench press 120 kg", { command: "weight" }));
-		await waitFor(() => h.sent.length === 1);
+		await sendQuestion(h);
 		expect(h.sent[0]).toMatchObject({ text: "Is 120.0 kg your body weight?" });
-		await h.workflows.take(h.message(11, "yes"));
+		await answerWith(h, CONFIG.weight.yesLabel);
 		await waitFor(() => h.sent.length === 2);
 		expect(h.sent[1]?.text).toContain("120.0 kg");
 		expect(current()).toEqual([120]);
@@ -173,15 +191,20 @@ describe("a message about your weight is read by the weight reader", () => {
 		expect(h.logEvents).toContainEqual(expect.objectContaining({ code: "weight.none.no_record" }));
 	});
 
-	it("no 72 with no unit and no weight yet asks: Is 72 in kg or lb?", async () => {
+	it("no 72 with no unit and no weight yet asks in kg or lb, with those buttons; a button stores it", async () => {
 		h = await harness([actions({ action: "none", quote: "no weight here" }), route("weight", "no 72"), actions({ action: "log", value: 72, quote: "no 72" })]);
 		await h.workflows.take(h.message(10, "/weight no weight here", { command: "weight" }));
 		await waitFor(() => h.sent.length === 1);
 		expect(h.sent[0]).toMatchObject({ text: "I didn't find a body weight to log." });
 		await h.workflows.take(h.message(11, "no 72"));
-		await waitFor(() => h.sent.length === 2);
+		await sendQuestion(h);
 		expect(h.sent[1]).toMatchObject({ text: "Is 72 in kg or lb?", replyTo: 11 });
-		expect(current()).toEqual([]);
+		expect(JSON.stringify(h.sent[1]?.markup)).toContain("72 kg");
+		expect(JSON.stringify(h.sent[1]?.markup)).toContain("72 lb");
+		await answerWith(h, "72 lb");
+		await waitFor(() => h.sent.length === 3);
+		expect(h.sent[2]).toMatchObject({ text: "Got it: 32.7 kg today" });
+		expect(current()).toEqual([32.7]);
 	});
 
 	it("no 72 within the window, with no unit, changes the weight in kg, nearest the current weight", async () => {
@@ -229,6 +252,148 @@ describe("a message about your weight is read by the weight reader", () => {
 		h = await harness([READING, LOG, NOTE("a note")]);
 		await logWeight();
 		expect(h.logEvents).toContainEqual(expect.objectContaining({ level: "info", component: "intake", code: "bound.read" }));
+	});
+});
+
+describe("the reader asks when it is not sure", () => {
+	let h: Harness;
+
+	const current = () => weightsSince(h.db, "2026-01-01T00:00:00.000Z").map((row) => row.kg);
+
+	afterEach(async () => {
+		if (h === undefined) return;
+		await h.runtime().close();
+		h.db.close();
+	});
+
+	it("an unsure log asks with Yes and No and stores nothing; Yes stores it and says Got it", async () => {
+		h = await harness([route("weight", "70 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg", sure: false })]);
+		await h.workflows.take(h.message(10, "70 kg"));
+		await sendQuestion(h);
+		expect(h.sent[0]).toMatchObject({ text: fill(CONFIG.weight.askBodyText, { kg: "70.0" }) });
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain(CONFIG.weight.yesLabel);
+		expect(JSON.stringify(h.sent[0]?.markup)).toContain(CONFIG.weight.noLabel);
+		expect(current()).toEqual([]);
+		await answerWith(h, CONFIG.weight.yesLabel);
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Got it: 70.0 kg today" });
+		expect(current()).toEqual([70]);
+	});
+
+	it("an unsure log answered No stores nothing and says it was not logged", async () => {
+		h = await harness([route("weight", "70 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg", sure: false })]);
+		await h.workflows.take(h.message(10, "70 kg"));
+		await sendQuestion(h);
+		await answerWith(h, CONFIG.weight.noLabel);
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: CONFIG.weight.notLoggedText });
+		expect(current()).toEqual([]);
+	});
+
+	it("two sure logs in one message store nothing and ask which weight; the button 72.0 kg stores 72", async () => {
+		h = await harness([route("weight", "70 kg, then 72 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg" }, { action: "log", value: 72, unit: "kg", quote: "72 kg" })]);
+		await h.workflows.take(h.message(10, "70 kg, then 72 kg"));
+		await sendQuestion(h);
+		expect(h.sent[0]).toMatchObject({ text: fill(CONFIG.weight.askWhichText, { options: "70.0 kg or 72.0 kg" }) });
+		for (const label of ["70.0 kg", "72.0 kg", CONFIG.weight.neitherLabel]) expect(JSON.stringify(h.sent[0]?.markup)).toContain(label);
+		expect(current()).toEqual([]);
+		await answerWith(h, "72.0 kg");
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Got it: 72.0 kg today" });
+		expect(current()).toEqual([72]);
+	});
+
+	it("a typed 72 answers the which question and stores 72", async () => {
+		h = await harness([route("weight", "70 kg, then 72 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg" }, { action: "log", value: 72, unit: "kg", quote: "72 kg" })]);
+		await h.workflows.take(h.message(10, "70 kg, then 72 kg"));
+		await sendQuestion(h);
+		await answerWith(h, "72");
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Got it: 72.0 kg today" });
+		expect(current()).toEqual([72]);
+	});
+
+	it("a which question answered with a comment starts a new reader task, which reads 72 from the words and stores it", async () => {
+		h = await harness([route("weight", "70 kg, then 72 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg" }, { action: "log", value: 72, unit: "kg", quote: "72 kg" }), actions({ action: "log", value: 72, unit: "kg", quote: "72 kg" })]);
+		await h.workflows.take(h.message(10, "70 kg, then 72 kg"));
+		await sendQuestion(h);
+		await answerWith(h, "the second one");
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Got it: 72.0 kg today" });
+		expect(h.logEvents).toContainEqual(expect.objectContaining({ code: "weight.answer.comment" }));
+		expect(current()).toEqual([72]);
+	});
+
+	it("a Yes or No question answered with a comment the model reads as none stores nothing and says it was not logged", async () => {
+		h = await harness([route("weight", "70 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg", sure: false }), actions({ action: "none", quote: "70 kg" })]);
+		await h.workflows.take(h.message(10, "70 kg"));
+		await sendQuestion(h);
+		await answerWith(h, "maybe, I was sick that day");
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: CONFIG.weight.notLoggedText });
+		expect(current()).toEqual([]);
+	});
+
+	it("a comment whose re-read is unsure again replies that it is still unsure, asks nothing more, and stores nothing", async () => {
+		h = await harness([route("weight", "70 kg, then 72 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg" }, { action: "log", value: 72, unit: "kg", quote: "72 kg" }), actions({ action: "log", value: 72, unit: "kg", quote: "72 kg", sure: false })]);
+		await h.workflows.take(h.message(10, "70 kg, then 72 kg"));
+		await sendQuestion(h);
+		await answerWith(h, "the second one");
+		await waitFor(() => h.sent.length === 2);
+		await h.sweep();
+		expect(h.sent).toHaveLength(2);
+		expect(h.sent[1]).toMatchObject({ text: CONFIG.weight.stillUnsureText });
+		expect(h.db.prepare("SELECT count(*) AS n FROM questions WHERE answered_at IS NULL").get()?.n).toBe(0);
+		expect(current()).toEqual([]);
+	});
+
+	it("the re-read's words end with the comment, and its context holds the question and the comment", async () => {
+		h = await harness([route("weight", "70 kg, then 72 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg" }, { action: "log", value: 72, unit: "kg", quote: "72 kg" }), actions({ action: "log", value: 72, unit: "kg", quote: "72 kg" })]);
+		await h.workflows.take(h.message(10, "70 kg, then 72 kg"));
+		await sendQuestion(h);
+		await answerWith(h, "the second one");
+		await waitFor(() => h.sent.length === 2);
+		const question = fill(CONFIG.weight.askWhichText, { options: "70.0 kg or 72.0 kg" });
+		const rereads = h.calls.filter((call) => call.items.some((item) => item.text.endsWith("\nthe second one")));
+		expect(rereads).toHaveLength(1);
+		const context = rereads[0]?.items.map((item) => item.text).join("\n") ?? "";
+		expect(context).toContain(question);
+		expect(context).toContain("the second one");
+	});
+
+	it("an unsure change of #1 asks the change; Yes supersedes the row", async () => {
+		h = await harness([READING, LOG, route("weight", "no 72"), actions({ action: "change", record: 1, value: 72, quote: "no 72", sure: false })]);
+		await logWeightOf(h);
+		await h.workflows.take(h.message(11, "no 72"));
+		await sendQuestion(h);
+		expect(h.sent[1]).toMatchObject({ text: fill(CONFIG.weight.askChangeText, { old: "70.2", day: "today", kg: "72.0" }) });
+		expect(current()).toEqual([70.2]);
+		expect(h.logEvents).toContainEqual(expect.objectContaining({ code: "weight.ask.model_unsure" }));
+		await answerWith(h, CONFIG.weight.yesLabel);
+		await waitFor(() => h.sent.length === 3);
+		expect(h.sent[2]).toMatchObject({ text: "Changed: 72.0 kg today" });
+		expect(current()).toEqual([72]);
+	});
+
+	it("no answer in time replies that nothing was logged, and stores nothing", async () => {
+		h = await harness([route("weight", "70 kg"), actions({ action: "log", value: 70, unit: "kg", quote: "70 kg", sure: false })]);
+		await h.workflows.take(h.message(10, "70 kg"));
+		await sendQuestion(h);
+		await h.advance((CONFIG.intake.answerMinutes + 1) * MINUTE);
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: CONFIG.intake.expiredText });
+		expect(current()).toEqual([]);
+	});
+
+	it("a write with a question in the same message writes, and asks nothing", async () => {
+		h = await harness([READING, LOG, route("weight", "that wasn't my weight, maybe 72 kg"), actions({ action: "remove", record: 1, quote: "that wasn't my weight" }, { action: "log", value: 72, unit: "kg", quote: "maybe 72 kg", sure: false })]);
+		await logWeightOf(h);
+		await h.workflows.take(h.message(11, "that wasn't my weight, maybe 72 kg"));
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent[1]).toMatchObject({ text: "Removed 70.2 kg of today." });
+		await h.sweep();
+		expect(h.sent.length).toBe(2);
+		expect(current()).toEqual([]);
 	});
 });
 
@@ -286,10 +451,69 @@ describe("the chain of a weight, and the kinds the intake starts", () => {
 		const h = await harness([]);
 		const kinds = h.workflows.kinds;
 		expect(kinds.map((kind) => `${kind.name}@${kind.version}`)).toEqual(["reading@1", "trend@2", "weight@1", "weight@2", "weight-amend@1"]);
-		expect(h.workflows.stepOf?.({ kind: "weight@2", step: "check" } as never)).toEqual({ n: 3, total: 5, label: "checking your weights" });
+		expect(h.workflows.stepOf?.({ kind: "weight@2", step: "check" } as never)).toEqual({ n: 3, total: 6, label: "checking your weights" });
 		expect(h.workflows.stepOf?.({ kind: "reading@1", step: "read" } as never)).toBeUndefined();
 		const retired = kinds.find((kind) => kind.name === "weight-amend");
 		await expect(retired?.phases.end?.({ task: 1, input: {} })).resolves.toEqual({ move: "finish", result: "retired" });
 		await h.close();
+	});
+});
+
+describe("a part of a message with two weights is read on its own words", () => {
+	let h: Harness;
+
+	afterEach(async () => {
+		if (h === undefined) return;
+		await h.runtime().close();
+		h.db.close();
+	});
+
+	it("a part with its own quote logs its weight, when the whole message has a second weight", async () => {
+		h = await harness([route("weight", "mine is 73 kg"), actions({ action: "log", value: 73, unit: "kg", quote: "mine is 73 kg" })]);
+		await h.workflows.take(h.message(10, "my wife's weight is 51 kg and mine is 73 kg"));
+		await waitFor(() => h.sent.length === 1);
+		expect(h.sent[0]?.text).toBe("Got it: 73.0 kg today");
+		expect(weightsSince(h.db, "2026-01-01T00:00:00.000Z").map((row) => row.kg)).toEqual([73]);
+	});
+});
+
+describe("the reader's context reads the part's words, not the whole message", () => {
+	it("a part with one weight gets one hint, even when the whole message has two", async () => {
+		const scratch = testDatabase();
+		try {
+			const deps = { db: scratch.db, now: () => new Date(START), zone: "UTC" } as unknown as WorkflowDeps;
+			const context = weightReaderOps(deps, () => "weight@2" as never, () => "weight@2" as never).find((op) => op.name === "weight.context");
+			const input = { chatId: 1, messageId: 10, text: "mine is 73 kg", message: "my wife's weight is 51 kg and mine is 73 kg", sentAt: new Date(START).toISOString(), rule: "read" };
+			const out = (await context?.run({ task: "t", input, step: "context", effects: {} } as unknown as OpContext, {})) as { facts: { hints: Array<{ kg: number; candidate: boolean }> } };
+			expect(out.facts.hints).toEqual([{ kg: 73, candidate: true }]);
+		} finally {
+			scratch.remove();
+		}
+	});
+});
+
+describe("the reader's context has a hints block only when code drafted a weight", () => {
+	async function needsOf(text: string): Promise<string> {
+		const scratch = testDatabase();
+		try {
+			const deps = { db: scratch.db, now: () => new Date(START), zone: "UTC" } as unknown as WorkflowDeps;
+			const context = weightReaderOps(deps, () => "weight@2" as never, () => "weight@2" as never).find((op) => op.name === "weight.context");
+			const input = { chatId: 1, messageId: 10, text, message: text, sentAt: new Date(START).toISOString(), rule: "read" };
+			const out = (await context?.run({ task: "t", input, step: "context", effects: {} } as unknown as OpContext, {})) as { needs: string };
+			return out.needs;
+		} finally {
+			scratch.remove();
+		}
+	}
+
+	it("a message with no weight drafted, such as no 72, has one block less than one with a weight drafted: no note about weights", async () => {
+		// Code used to write a note that it found no weight, which told the model "no 72" held none.
+		const blocks = async (text: string) => (await needsOf(text)).split("\n\n").length;
+		expect(await blocks("no 72")).toBe((await blocks("70 kg")) - 1);
+		expect(await needsOf("no 72")).not.toContain(HINTS_HEADER);
+	});
+
+	it("a message with a weight drafted, such as 70 kg, has the hints block", async () => {
+		expect(await needsOf("70 kg")).toContain(HINTS_HEADER);
 	});
 });

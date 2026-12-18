@@ -63,14 +63,22 @@ export function workflowsOf(host: WorkflowHost, gateway: () => GatewayOptions): 
 	};
 	// The amend ops start a reading, which is built below from the trend and weight kinds: they read it on use.
 	let reading: Kind | undefined;
-	const catalog = catalogOf(deps, () => {
-		if (reading === undefined) throw new Error("the reading kind is not built yet");
-		return reading;
-	});
+	let reader: Kind | undefined;
+	const catalog = catalogOf(
+		deps,
+		() => {
+			if (reading === undefined) throw new Error("the reading kind is not built yet");
+			return reading;
+		},
+		() => {
+			if (reader === undefined) throw new Error("the reader kind is not built yet");
+			return reader;
+		},
+	);
 	const steps = { db: deps.db, now: deps.now, effectsFor: (task: number, step: string) => effectsFor(deps, task, step) };
 	const trend = planKind("trend", 2, trendPlan, catalog, steps);
 	const weight = planKind("weight", 1, weightPlan, catalog, steps);
-	const reader = planKind("weight", 2, weightReaderPlan, catalog, steps);
+	reader = planKind("weight", 2, weightReaderPlan, catalog, steps);
 	reading = readingKind(deps, { trend, reader });
 	const amends: Record<string, Kind> = { [labelOf(weight)]: reader, [labelOf(reader)]: reader, "weight-amend@1": reader };
 	const kinds: Kinds = { reading, trend, reader, amends };

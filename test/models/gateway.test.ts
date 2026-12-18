@@ -80,7 +80,7 @@ describe("the model gateway", () => {
 			scale,
 			monthlyCapUsd: 5,
 			localModel: "local-model",
-			local: ollamaClient({ url: ollama.url, maxTokens: 64 }),
+			local: ollamaClient({ url: ollama.url, maxTokens: 64, contextWindow: 4096 }),
 			claude: {
 				query: query.query,
 				startProxy: fakeProxy(overrides.records ?? RAW_TRAFFIC).start,
@@ -163,7 +163,7 @@ describe("the model gateway", () => {
 	it("fails a Mac step whose text is not JSON, and still writes its record", async () => {
 		ollama.requests.length = 0;
 		const bad = await serveFakeOllama(() => chatReply("not json"));
-		const { options } = build({ local: ollamaClient({ url: bad.url, maxTokens: 64 }) });
+		const { options } = build({ local: ollamaClient({ url: bad.url, maxTokens: 64, contextWindow: 4096 }) });
 		const outcome = await runStep(options, step({ kind: "local", items: [privateItem], schema }));
 		await bad.close();
 		expect(outcome).toMatchObject({ status: "failed", reason: "the output is not JSON" });
@@ -173,7 +173,7 @@ describe("the model gateway", () => {
 
 	it("fails a reply that ran out of output", async () => {
 		const short = await serveFakeOllama(() => chatReply("", { done_reason: "length" }));
-		const { options } = build({ local: ollamaClient({ url: short.url, maxTokens: 1 }) });
+		const { options } = build({ local: ollamaClient({ url: short.url, maxTokens: 1, contextWindow: 4096 }) });
 		const outcome = await runStep(options, step({ kind: "local", items: [publicItem] }));
 		await short.close();
 		expect(outcome).toMatchObject({ status: "failed", reason: "the model ran out of output before it finished" });
@@ -181,7 +181,7 @@ describe("the model gateway", () => {
 
 	it("records a Mac call that threw, and logs it with its code only", async () => {
 		const broken = await serveFakeOllama(() => ({ status: 500, json: {} }));
-		const { options } = build({ local: ollamaClient({ url: broken.url, maxTokens: 64 }) });
+		const { options } = build({ local: ollamaClient({ url: broken.url, maxTokens: 64, contextWindow: 4096 }) });
 		const outcome = await runStep(options, step({ kind: "local", items: [publicItem] }));
 		await broken.close();
 		expect(outcome).toMatchObject({ status: "failed", reason: "the call threw" });

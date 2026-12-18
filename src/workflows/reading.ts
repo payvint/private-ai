@@ -189,7 +189,7 @@ async function actOn(run: Run, parts: readonly Part[]): Promise<Move> {
 /** Acts on the router's verdict. `first` is true on a first reading. After a comment, an unsure answer is a failure, not a question. */
 async function decide(run: Run, route: Route, first: boolean): Promise<Move> {
 	const { deps, task, input } = run;
-	const verdict = verdictOf(route, openQuestionOf(deps.db, input.chatId) !== undefined);
+	const verdict = verdictOf(route, openQuestionOf(deps.db, input.chatId) !== undefined, input.text);
 	if (verdict.status === "split") {
 		logDecision(deps, task, { status: "split", parts: verdict.parts });
 		return actOn(run, verdict.parts);

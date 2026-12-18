@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONFIG } from "../../src/config.ts";
 import type { LocalChat } from "../../src/models/ollama.ts";
 import { waitFor } from "../channels/telegram/fakes.ts";
-import { byShape, harness, type Harness, part, routeCalls } from "./harness.ts";
+import { actions, byShape, harness, type Harness, part, routeCalls } from "./harness.ts";
 
 const MINUTE = 60_000;
 
@@ -11,8 +11,6 @@ const readerInput = (start: { mock: { calls: unknown[][] } }) => start.mock.call
 
 /** A router answer that is sure, with its parts as [workflow, words] pairs. */
 const sure = (...parts: Array<[string, string]>) => ({ sure: true, parts: parts.map(([kind, text]) => part(kind, text)), alternatives: [] });
-/** The reader's answer: its actions, each with the words it is based on. */
-const actions = (...list: Array<Record<string, unknown>>) => ({ actions: list });
 
 describe("the reading workflow: the router splits a message, and each part goes where it belongs", () => {
 	let h: Harness;

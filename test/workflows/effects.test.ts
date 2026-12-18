@@ -110,7 +110,7 @@ describe("a reading whose read phase runs again (ticket 41)", () => {
 		h = await harness([
 			{ sure: true, parts: [weight], alternatives: [] },
 			{ sure: true, parts: [weight], alternatives: [] },
-			{ actions: [{ action: "log", value: 154, unit: "lb", quote: "154 lb" }] },
+			{ actions: [{ sure: true, action: "log", value: 154, unit: "lb", quote: "154 lb" }] },
 		]);
 		createTask(h.db, { id: "21", plan: {}, at: new Date(START).toISOString() });
 		const reading = h.workflows.kinds.find((kind) => kind.name === "reading");

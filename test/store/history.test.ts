@@ -70,10 +70,10 @@ describe("the chat history", () => {
 			{ chatId: 1, messageId: 4, fromYou: false, text: "an hour old", at: at(-90) },
 		];
 		expect(historyLines(entries, NOW)).toEqual([
-			"you, 3 min ago: no 72",
-			"bot, 3 min ago: Got it: 70.2 kg today",
-			"you, just now: just sent",
-			"bot, 2 h ago: an hour old",
+			"the person, 3 min ago: no 72",
+			"the assistant, 3 min ago: Got it: 70.2 kg today",
+			"the person, just now: just sent",
+			"the assistant, 2 h ago: an hour old",
 		]);
 	});
 });

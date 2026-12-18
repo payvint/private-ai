@@ -14,7 +14,7 @@ describe("the chat history, written by a workflow run", () => {
 	it("after a weight is logged, the history holds your message and the bot's reply, in that order", async () => {
 		h = await harness([
 			{ sure: true, parts: [part("weight", "70.2 kg")], alternatives: [] },
-			{ actions: [{ action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] },
+			{ actions: [{ sure: true, action: "log", value: 70.2, unit: "kg", quote: "70.2 kg" }] },
 		]);
 		await h.workflows.take(h.message(11, "70.2 kg"));
 		await waitFor(() => h.sent.length === 1);

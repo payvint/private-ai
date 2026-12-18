@@ -184,14 +184,14 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
 
 | Component | Job |
 |---|---|
-| Telegram channel | Long polling, ordered intake, a reply to every message, notes while you wait, questions with choice buttons plus [Comment] |
-| Intake | Binds a message to a task, or reads it: code first, then the local model checks code's reading against the whole message. It may split one message into several tasks. |
+| Telegram channel | Long polling, ordered intake, a reply to every message, notes while you wait, reactions on your message, questions with choice buttons plus [Comment] |
+| Intake | Shortcuts first: a button, a reply, a command. Anything else goes to the router, which splits it into parts; each log workflow's reader reads its part, and code checks every action (ADR 35). |
 | Task runtime | pi-durable's tasks behind our interface: the steps, sleeps until a time or your answer, resuming after a restart, the current step for notes |
 | Queue | Two lanes, by priority: local steps one at a time, in one queue that serves the whole Mac; Claude steps as many at once as the setting allows (section 4) |
 | Context builder | One builder for every moment of a task: a step's start and its resume in milestone 1, its compaction point and each request behind a setting. It logs a manifest each time, and sets the local sessions' compaction (section 5) |
 | Planner | Asks Claude for a typed plan (general requests), or the local model in local mode |
 | Plan checker | Code: schema, operations exist, placement, model caps, step limits |
-| Model gateway | The only path to any model: ollama (directly or in a pi session), Claude through Claude Code's SDK, and Laya. It checks labels for Claude, keeps the caps, switches to local mode, and writes the call log. It serves the one local queue on localhost to the rest of the Mac. |
+| Model gateway | The only path to any model: ollama (directly or in a pi session) and Claude through Claude Code's SDK. It checks labels for Claude, keeps the caps, switches to local mode, and writes the call log. It serves the one local queue on localhost to the rest of the Mac. |
 | Public writer | Writes status and approved coding tasks to the outbox, with the same label check as anything bound for Claude |
 | Stats | Claude use against the cap, plan usage, the mode; for `/stats` and the nightly report |
 | Garmin client | Starts your Garmin server from its release copy, and calls its tools from code, through an MCP client: push, schedule, list and delete workouts; once added, list and read activities |
@@ -251,8 +251,9 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
    - Each step has a short label, such as "researching on the web" or "fitting the plan". Workflows label their steps in code; Claude labels the steps of the plans it writes. The task record keeps the current step.
 5. **Notes while you wait.** A note says what changed. Nothing is repeated while a task only waits.
    - **Working.** If a task hasn't replied 10 minutes after your message, it sends a note, and another every 10 minutes while it works, with the time so far and the current step: "Still working (20 min): step 3 of 5, researching on the web."
+   - **Reactions.** The bot reacts on your message: 👌 when it starts reading it, 👍 when it is done, 👎 when it failed (ADR 32).
    - **Blocked by another task.**
-     - If your task can't start, or go on, within a minute because another task holds the Mac, it sends one note: "Blocked by the nightly run. I'll get back to you when it ends."
+     - If your task can't start, or go on, within 5 seconds because another task holds the Mac, it sends one note: "Blocked by the nightly run. I'll get back to you when it ends."
      - When it goes on: "Working on your task now." Then the reply. Nothing is sent in between.
    - **Waiting for your answer.** The question is the message, and it isn't repeated. The morning report lists every question still open.
    - **Waiting for something outside,** such as a workout your watch hasn't uploaded to Garmin Connect yet (section 11). One note: "Your workout isn't in Garmin Connect yet. I'll check every 2 minutes for 30 minutes."
@@ -265,7 +266,7 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
    - The question goes out as a reply to your message, with its choices as buttons, plus [Comment] (section 10).
    - The task records the question and sleeps until your answer arrives, as a pi-durable signal. No session stays open, and nothing runs meanwhile.
 7. **Resuming.** Your answer rebuilds the context from the record: the goal, the plan, the finished steps, the question and your answer. Then the next step runs.
-8. **Replying.** The task replies to your original message with the response itself. The local model writes the reply from the task's results, and code checks that every number in it is one that code read or computed (section 10).
+8. **Replying.** The task replies to your original message with the response itself. Code writes the reply when it knows all of it (ADR 33). Otherwise the local model writes it from the task's results, and code checks that every number in it is one that code read or computed (section 10).
 9. **Closing.** A summary of 3 to 5 lines goes to memory. Candidate lessons go to the nightly job.
 
 **The queue: two lanes**
@@ -277,7 +278,7 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
   - The gateway serves the queue on localhost, as an endpoint that speaks ollama's API. Everything else points there instead of at ollama.
   - ollama itself serves requests in the order they come, with no priorities, so the order lives in our queue.
   - The queue only orders and forwards. Each caller keeps its own log, so the dev copy's synthetic calls stay out of your call log.
-  - Laya answers in milliseconds from its own small server, so it stays outside the queue.
+  - The router and the readers are local calls, so they wait in the queue like any other local step.
   - While the service restarts, as during a deploy, the other callers wait a few seconds and retry.
   - Tests use a fake model, so the checks and deploys never wait for it.
 - **Order,** in each lane: your messages and answers first, then scheduled jobs, then background work, such as replays and evaluation runs, then coding: the dev copy and real-model runs. Oldest first within each.
@@ -316,14 +317,14 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
 
 | Model | Start of a task | Compacts at |
 |---|---|---|
-| Local model | 3–4k tokens | about 12k |
+| Local model | 3–4k tokens | about 61.5k (ADR 31) |
 | Claude | 8–15k tokens | Claude Code's own threshold |
 
 These are first values; they get measured, then tuned.
 
 **Compaction, as usual**
 
-- Local sessions use pi's compaction: it summarizes the older turns and keeps the recent ones. pi compacts when the free room in the model's window falls below a reserve, and a per-model setting raises that reserve for the local model. So its sessions compact at about 12k tokens instead of near the end of its window, since small models lose accuracy as the context grows (research, section 1).
+- Local sessions use pi's compaction: it summarizes the older turns and keeps the recent ones. pi compacts when the free room in the model's window falls below a reserve. For the local model the window is 65,536 tokens and the reserve is 4,000, so its sessions compact at about 61.5k tokens (ADR 31). Compacting earlier, for accuracy on long contexts, is left to the context experiment (research, section 1).
 - Claude steps use Claude Code's own compaction. Most are short enough never to need it.
 - Coding sessions keep Claude Code's compaction too.
 - A waiting task holds no session. Resuming builds a new one from the task record (section 4).
@@ -496,9 +497,8 @@ A typed plan is JSON. An example for "compare my last 3 long runs and tell me if
 
 | Step kind | Default | Cap |
 |---|---|---|
-| read a message, parse, rewrite, fit, summarize, reply | local LFM2.5 | none |
+| route and read a message, parse, rewrite, fit, summarize, reply | local gpt-oss:20b (ADR 30) | none |
 | food photo | local vision model (to choose) | none |
-| small decisions (optional) | Laya | none |
 | research, web lookup | Haiku, low effort | Sonnet, medium |
 | plan a general request | Sonnet, medium | Opus, high |
 | design a training plan | Sonnet, medium | Opus, high |
@@ -585,7 +585,7 @@ The nightly report starts with the same numbers.
 
 - The gateway wraps every direct ollama call and every Claude SDK call.
 - Inside pi sessions, the extension uses the `before_provider_request` event for the exact payload and `message_end` for usage. The spike checks that they fire for ollama.
-- **The raw Claude request** is logged too, as you decided. The SDK doesn't show the request Claude Code sends, so a local logging proxy, set through `ANTHROPIC_BASE_URL`, records it.
+- **The raw Claude request** is logged too, as you decided. The SDK doesn't show the request Claude Code sends, so a local logging proxy, set through `ANTHROPIC_BASE_URL`, records it. The raw request includes Claude Code's environment block (ADR 29).
   - The proxy logs the request and the response, never the login header.
   - The spike checks that it works with plan login. If it doesn't, the spike checks once, with a canary value, that the request holds only what we passed, and that check runs again before each SDK update.
 
@@ -615,8 +615,8 @@ The nightly report starts with the same numbers.
   - a question or request: the answer;
   - feedback: "Noted".
 
-  The local model writes each reply from the task's results, and code checks that every number in it is one that code read or computed. So the reply also shows what was understood: a misreading is visible at once. A message split into parts gets one reply per part.
-- **Notes, and nothing else.** A task that works longer than 10 minutes sends a note every 10 minutes with its current step, and a task that waits says so once (section 4). The nightly run adds its 07:00 status and the morning report (section 14). There are no other status messages or reactions. Replies made in local mode end with "(local)".
+  Code writes a reply when it knows all of it, such as a weight's (ADR 33). The local model writes the rest from the task's results, and code checks that every number in it is one that code read or computed. So the reply also shows what was understood: a misreading is visible at once. A message split into parts gets one reply per part.
+- **Notes and reactions, and nothing else.** A task that works longer than 10 minutes sends a note every 10 minutes with its current step, and a task that waits says so once, after 5 seconds (section 4). The nightly run adds its 07:00 status and the morning report (section 14). Reactions on your message show its state (section 4, ADR 32). There are no other status messages. Replies made in local mode end with "(local)".
 - **Questions.** Every question shows its choices as buttons, usually two, plus [Comment].
   - [Comment] opens a reply to the question, for an answer that is neither choice. A plain reply to the question works the same way.
   - The local model reads the comment as your answer.
@@ -657,7 +657,7 @@ The nightly report starts with the same numbers.
 
 **Training log**
 
-- *Input:* your text, such as "pull ups 10, 10, 10" or "easy run 10 km, 55 min, HR 142". Code reads what it can, and the local model checks and completes the reading (section 4). It is stored.
+- *Input:* your text, such as "pull ups 10, 10, 10" or "easy run 10 km, 55 min, HR 142". The training reader reads it, with code's hints, and code checks what it reads (section 4). It is stored.
 - *Activities from Garmin* (can slip; needs your server's read tools):
   - When you say you've finished, such as "done" or "finished the intervals", or reply to the day's workout, the task lists today's activities. It picks the one linked to the planned workout, or else the one that matches by sport and time, or it asks.
   - It reads the details: laps, time in heart-rate zones, strength sets, and the result of each workout step. They are stored with what you wrote about how it felt.
@@ -918,7 +918,7 @@ Milestone 1 already records everything a replay needs: versioned memory, manifes
 - Nothing goes to Claude.
 - **The format.** `conversations.json` holds each conversation's messages, each with a sender (human or assistant), its text and its time. This comes from a third-party importer's code, since Anthropic's pages can't be opened from here. If your export differs, the reader stops and reports the field names, never the content.
 
-## 15. Evaluation (the design and first sets can slip in milestone 1; real use is measured from day one)
+## 15. Evaluation (the first sets and the runner can slip in milestone 1, the design does not; real use is measured from day one)
 
 **The sets are designed first**
 
@@ -937,7 +937,7 @@ Milestone 1 already records everything a replay needs: versioned memory, manifes
    | Set | What it measures |
    |---|---|
    | Workflow or not | which workflow a message is for, if any: weight, food, training, a plan, or a general request. It includes messages that only look like logs, such as the tuna question, and messages to split |
-   | Reading | the values read, and whether the local model catches code's misreadings |
+   | Reading | the values the readers store, and whether code's checks stop their mistakes (ADR 35) |
    | Follow-ups | which task a message joins: replies, "also a banana", answers to questions |
    | Privacy leaks | the rewrite and the gateway, on tricky requests: details private in one context and public in another, and details that imply something. Scored as a leak rate, with its upper bound |
    | Decomposition | the plans for general requests: the right steps, each in the right place, no needless Claude call, and whether the plan runs |
@@ -950,6 +950,8 @@ Milestone 1 already records everything a replay needs: versioned memory, manifes
 Real use is measured beside them from day one: your corrections, your ratings of how tasks were split, and the detector hits.
 
 Public sets, such as PUPA and PrivacyLens, are checked like the rest, for content and license, before any use.
+
+The design of each set is in `docs/evals/design.md` (ticket 35).
 
 **Private sets.** Sets built from your real messages, such as the messages from your Claude chat with the readings you confirmed, stay on the Mac.
 
@@ -978,16 +980,16 @@ Public sets, such as PUPA and PrivacyLens, are checked like the rest, for conten
 ## 16. Models on 32 GB
 
 - **Roles.** Each role is set in config and evaluated on its own, since the old repo's best chat model was its worst planner:
-  - text model (checking readings, rewrite, parse, fit, replies, compaction summaries, and everything in local mode): LFM2.5 24B-A2B;
+  - text model (the router and the readers, rewrite, parse, fit, replies, compaction summaries, and everything in local mode): gpt-oss:20b (ADR 30);
   - vision model: to choose;
-  - classifier: Laya, optional.
+  - Laya is out of milestone 1 (ADR 34); the router's logged decisions are the data to train it later (ADR 35).
 - **One large model at a time.**
   - The vision model loads on demand.
   - Photo tasks wait for a free slot.
   - The old repo swapped when three models were loaded.
   - The first spike measures memory.
 - **Rewrite model.** If the rewrite leaks too much with our model, test a larger local model for that one role.
-- **Local mode.** Planning and plan design are hard for a model with about 2B active parameters. Its local-mode answers are rated like any others, and a larger local model for those roles stays an option.
+- **Local mode.** Planning and plan design are hard for a small model; gpt-oss:20b has about 3.6B active parameters (U). Its local-mode answers are rated like any others, and a larger local model for those roles stays an option.
 
 ## 17. Quality and CI
 
@@ -1017,10 +1019,10 @@ private-ai/
     extension/ the pi extension's entry: commands, and intake in the service host
     host/      the service host (pi's SDK), launchd template, sandbox profile
     core/      task, plan and step types; runtime (our interface over pi-durable); the two lanes; plan checks
-    intake/    binding rules, reading, the local model's check, splitting messages
+    intake/    shortcuts, router, readers, splitting messages
     context/   context builder, compaction settings, manifests; the experiment's ranking and digests
     privacy/   labels, rewrite, gateway checks, public writer, detectors
-    models/    gateway; ollama, pi, Claude Code and Laya clients; model table; caps; local mode
+    models/    gateway; ollama, pi and Claude Code clients; model table; caps; local mode
     log/       call log, app log
     store/     SQLite schema, migrations, queries, backups
     workflows/ weight, food, training, plan, general, feedback, trend, stats, weekly
@@ -1055,7 +1057,7 @@ private-ai/
    - The service runs a built copy from `~/AI_Work/private-ai-live`, under its own sandbox, and writes in `~/AI_Work` only to the outbox.
    - Claude Code deploys, rolls back and pauses the service.
 5. **One planning path.** The task is the unit of work, and the typed plan is the only planning path. Workflows are fixed plans.
-6. **Context: one builder, with the usual compaction first.** Code builds each task's context from labelled memory, with one builder for every moment: a step's start, its resume, its compaction point, and each request. Milestone 1 uses the start and the resume, and sessions compact as usual, the local model's early. The other two moments are wired behind a setting, so ranked memory, digests and rebuilding before every request are strategies of the same builder, measured against this baseline. A waiting task is a record, not an open session.
+6. **Context: one builder, with the usual compaction first.** Code builds each task's context from labelled memory, with one builder for every moment: a step's start, its resume, its compaction point, and each request. Milestone 1 uses the start and the resume, and sessions compact as usual, the local model's at about 61.5k tokens (ADR 31). The other two moments are wired behind a setting, so ranked memory, digests and rebuilding before every request are strategies of the same builder, measured against this baseline. A waiting task is a record, not an open session.
 7. **Binding and reading.** (ADR 7, replaced in part by ADR 35)
    - Code shortcuts come first: button, reply-to (any message, yours or the bot's), command. No time windows.
    - A router reads everything else, with the last messages in view, and splits it into parts, each its own task. Each log workflow has a reader that returns actions from a short list, and code checks every action before it runs.
@@ -1096,7 +1098,7 @@ private-ai/
 | 6 | The scheduler; `/feedback` and the nightly job: `/night` and the 03:00 start, the 07:00 status with Continue and Stop, report, ratings, the analysis grouped into problems, recovery after a crash, the app log and bug fixes, proposals, approvals, deploys, coding transcripts; `/night stop` at any time; the report page on the Mac | 4 days |
 | 7 | Coding: `pai-code` with the task estimate and the coding table; `/tasks` and `/feedback` | 1.5 days |
 | 8 | **Can slip:** food photos. Compare 3 vision models on Nutrition5k images and your photos. | 1.5 days |
-| 9 | **Can slip:** the evaluation design, then the first sets: workflow or not, reading, privacy leaks and decomposition | 2.5 days |
+| 9 | The evaluation design (does not slip), then **can slip:** the first sets: workflow or not, reading, privacy leaks and decomposition | 2.5 days |
 | 10 | **Can slip:** activities from Garmin: your server in `~/AI_Work/Garmin_ConnectIQ` on garminconnect 0.3.0 or later, its two read tools, and the service starting it from a release copy | 1 day |
 | 11 | **Can slip:** starting from your files | 1.5 days |
 
@@ -1118,7 +1120,7 @@ That is 20.5 days before the parts that can slip, and 27 with all of them. Your 
 **The spike's checks.** Each one passes or fails, and the result is recorded in an ADR.
 
 1. **Plan.** A query through Claude Code's SDK works on your plan, and the SDK reports no extra usage in use.
-2. **What is sent.** With our options, the request holds only our system prompt and prompt: no paths, no machine details, nothing from settings. This is checked with a canary value, through the logging proxy, which must work with plan login and log no login header.
+2. **What is sent.** With our options, the request holds only our system prompt, our prompt and Claude Code's environment block (ADR 29): the step's empty folder in the temporary folder, whether it is a git repository, the platform, the shell and the OS version. No home folder, user name or machine name, and nothing from settings. This is checked with a canary value, through the logging proxy, which must work with plan login and log no login header.
 3. **Folder rules and the configuration.** From a session started with `pai-code`:
    - reading a test file in `~/PrivateAI/data` fails every way: the Read tool, `cat`, `grep -r`, a Node script and a Python script;
    - so does reading a test file elsewhere in your home folder, outside `~/AI_Work`;
@@ -1135,7 +1137,7 @@ That is 20.5 days before the parts that can slip, and 27 with all of them. Your 
    - It can serve the local queue and the report page on localhost, and start your Garmin server from its release copy.
    - launchd brings it back after a crash, and after a reboot once you log in.
    - It restarts on a new release.
-6. **pi.** The extension loads both in a pi SDK host and in pi in the terminal. The logging hooks fire for ollama calls, and the `context` event can replace what a request sends. A per-model setting makes a local session compact at about 12k tokens.
+6. **pi.** The extension loads both in a pi SDK host and in pi in the terminal. The logging hooks fire for ollama calls, and the `context` event can replace what a request sends. A per-model setting makes a local session compact at about 61.5k tokens (ADR 31).
 7. **Memory.** Memory use with the text model and a vision model loaded.
 8. **pi-durable**, on the Mac with Node's SQLite and under the service's sandbox:
    - a task sleeping until a time and a task waiting for an answer both survive `kill -9` and a restart;
@@ -1156,7 +1158,7 @@ None are open. You decided these on 2026-12-12:
 
 You accepted these on 2026-12-12.
 
-- **Rewrite quality of a model with about 2B active parameters.** PAPILLON's 8B model leaked 7.5%, and Minions stopped working below 3B. Measure it in slice 5, and keep a larger rewrite model as an option.
+- **Rewrite quality of the local model (gpt-oss:20b, about 3.6B active parameters (U)).** PAPILLON's 8B model leaked 7.5%, and Minions stopped working below 3B. Measure it in slice 5, and keep a larger rewrite model as an option.
 - **Local-mode quality.** The same small model plans and designs alone when Claude is out. You get answers, but weaker ones; the ratings measure how much weaker.
 - **Your plan's limits are shared.** The service and your coding use the same plan. The cap and the weekly share keep room for coding, and local mode keeps the service answering.
 - **Claude Code may add context we don't control.** The spike checks what is sent, and the check runs again before each SDK update.
@@ -1165,7 +1167,7 @@ You accepted these on 2026-12-12.
   - The spike runs the full check inside them before any feature work, and allows back only the tool folders that fail.
 - **Claude deploys without your review.** The checks gate each deploy, the service can't write where coding sessions read, every deploy is in the nightly report, and rollback is one command.
 - **pi gaps.** There are fewer than before, since most local calls go to ollama directly. Still to test: the logging hooks with ollama. Several sessions in one process stay untested, since the local lane runs one step at a time.
-- **Compaction by a small model.** pi's compaction asks the session's own model for the summary, and a model with about 2B active parameters may drop details. The manifests show it. pi lets the extension write the summary with another model, such as a larger local one, and the experiment's built contexts are another way.
+- **Compaction by a small model.** pi's compaction asks the session's own model for the summary, and a model with about 3.6B active parameters (U) may drop details. The manifests show it. pi lets the extension write the summary with another model, such as a larger local one, and the experiment's built contexts are another way.
 - **The separate Claude Code configuration covers only the sessions started with it.** A session started with plain `claude` has your usual settings. The one deny rule there covers its file tools, and its shell commands only if its sandbox is on.
 - **Training details reach Claude.** Paces, distances and the race type, week by week, describe you as a runner, though not who you are. Dates, places, heart rate and health stay on the Mac, and the fields are a setting you can narrow.
 - **Memory on 32 GB with vision.** One large model at a time; measure in slice 0 and slice 8.

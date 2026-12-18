@@ -48,7 +48,13 @@ export function queuedLocalClient(url: string, maxTokens: number, className: Kla
 			...init,
 			headers: { ...(init?.headers as Record<string, string> | undefined), [CLASS_HEADER]: className },
 		});
-	return ollamaClient({ url, maxTokens, think: reasoningOf(CONFIG.models.local.reasoningEffort), fetch: withClass });
+	return ollamaClient({
+		url,
+		maxTokens,
+		contextWindow: CONFIG.models.local.contextWindow,
+		think: reasoningOf(CONFIG.models.local.reasoningEffort),
+		fetch: withClass,
+	});
 }
 
 /** A local client that answers with a fixed reply, for a dev run that must not reach a model (config.json, dev.localModels). */

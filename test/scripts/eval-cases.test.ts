@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Case, type Observed, judgeOutcome, parseCases, sameKgs } from "../../scripts/eval-cases.ts";
+import type { LocalReply } from "../../src/models/ollama.ts";
+import { type Case, type Observed, judgeOutcome, parseCases, sameKgs, settled, tracing, type TracedCall } from "../../scripts/eval-cases.ts";
 
 const single = { id: "self-short", message: "70.2 kg today", expect: { stores: [70.2], question: "allowed" } };
 const conversation = {
@@ -9,7 +10,7 @@ const conversation = {
 };
 
 function observed(extra: Partial<Observed> = {}): Observed {
-	return { stored: [], questions: 0, replies: [], readFailed: false, ...extra };
+	return { stored: [], questions: 0, replies: [], openQuestions: [], readFailed: false, timedOut: false, ...extra };
 }
 
 function caseOf(expect: Partial<Case["expect"]>, extra: Partial<Case> = {}): Case {
@@ -118,3 +119,79 @@ describe("judgeOutcome", () => {
 		]);
 	});
 });
+
+describe("a weight whose question is still open", () => {
+	const judge = (stores: number[], stored: number[], openQuestions: string[]) =>
+		judgeOutcome({ id: "x", message: "m", expect: { stores, question: "allowed" } }, observed({ stored, openQuestions }));
+
+	it("passes a missing weight that an open question names", () => {
+		expect(judge([74, 73], [73], ["Is 74.0 kg your body weight?"])).toEqual([]);
+	});
+
+	it("passes an extra weight that an open question names", () => {
+		expect(judge([80], [70.2, 80], ["Should I remove 70.2 kg of today?"])).toEqual([]);
+	});
+
+	it("fails an extra weight that no open question names", () => {
+		expect(judge([], [72], ["Is 70.0 kg your body weight?"])).toEqual(['stored [72], expected []']);
+	});
+
+	it("passes a wrong weight when an open question names both the missing and the extra one", () => {
+		expect(judge([82], [80], ["Which is your weight: 80.0 kg or 82.0 kg?"])).toEqual([]);
+	});
+
+	it("behaves as before when no question is open: a different weight fails", () => {
+		expect(judge([70], [72], [])).toEqual(['stored [72], expected [70]']);
+		expect(judge([70], [70.1], [])).toEqual([]);
+	});
+});
+
+describe("settled", () => {
+	it("is true when there are no tasks", () => {
+		expect(settled([])).toBe(true);
+	});
+
+	it("is false while a task is running or pending", () => {
+		expect(settled([{ status: "running" }])).toBe(false);
+		expect(settled([{ status: "waiting" }, { status: "pending" }])).toBe(false);
+	});
+
+	it("is true when every task waits, sleeps or is terminal", () => {
+		expect(settled([{ status: "waiting" }, { status: "sleeping" }, { status: "terminal" }])).toBe(true);
+	});
+});
+
+describe("timed out", () => {
+	it("fails a case that timed out", () => {
+		expect(judgeOutcome(caseOf({}), observed({ stored: [70], timedOut: true }))).toEqual(["timed out"]);
+	});
+});
+
+describe("tracing", () => {
+	const reply: LocalReply = { text: "Got it", request: {}, response: {}, tokens: {}, truncated: false };
+
+	it("records each call with its rules, content, reply and time, and returns the reply unchanged", async () => {
+		const calls: TracedCall[] = [];
+		const clock = [100, 130];
+		const client = async () => reply;
+		const traced = tracing(client, calls, () => clock.shift() ?? 0);
+		const got = await traced({
+			model: "m",
+			items: [
+				{ label: "a", part: "rules", text: "Read the weight." },
+				{ label: "b", part: "content", text: "Weight 75 kg." },
+				{ label: "c", part: "content", text: "Breakfast." },
+			],
+		});
+		expect(got).toBe(reply);
+		expect(calls).toEqual([{ step: "Read the weight.", ms: 30, content: "Weight 75 kg.\n---\nBreakfast.", reply: "Got it" }]);
+	});
+
+	it("cuts the step to 60 characters", async () => {
+		const calls: TracedCall[] = [];
+		const traced = tracing(async () => reply, calls, () => 0);
+		await traced({ model: "m", items: [{ label: "a", part: "rules", text: "x".repeat(100) }] });
+		expect(calls[0]?.step).toBe("x".repeat(60));
+	});
+});
+

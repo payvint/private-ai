@@ -19,6 +19,8 @@ export interface OpContext {
 	step: string;
 	/** The only way the op changes anything outside its own step record (ticket 41). */
 	effects: Effects;
+	/** Your answer to the question the step before asked: a button's words, or what you typed. Undefined when no question was asked, or none came in time. */
+	answer?: string;
 }
 
 export interface Op {

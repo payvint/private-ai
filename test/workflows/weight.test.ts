@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CONFIG } from "../../src/config.ts";
+import { kgOf } from "../../src/workflows/weight.ts";
 import { createTask } from "../../src/store/tasks.ts";
 import { recordWeight } from "../../src/store/weights.ts";
 import { testDatabase, waitFor } from "../channels/telegram/fakes.ts";
 import { harness, type Harness, part, START } from "./harness.ts";
+
+describe("a weight in pounds is kept in kilograms, rounded to one decimal", () => {
+	it("rounds a pound weight and keeps a kilogram weight as it is", () => {
+		expect(kgOf(165, "lb")).toBe(74.8);
+		expect(kgOf(154, "lb")).toBe(69.9);
+		expect(kgOf(70.2, "kg")).toBe(70.2);
+	});
+});
 
 describe("the weight workflow, end to end on a real runtime", () => {
 	let h: Harness;
@@ -21,11 +29,11 @@ describe("the weight workflow, end to end on a real runtime", () => {
 	it("a weight in pounds is stored in kilograms, and the reply gives the kilograms", async () => {
 		h = await harness([
 			{ sure: true, parts: [part("weight", "154 lb")], alternatives: [] },
-			{ actions: [{ action: "log", value: 154, unit: "lb", quote: "154 lb" }] },
+			{ actions: [{ sure: true, action: "log", value: 154, unit: "lb", quote: "154 lb" }] },
 		]);
 		await h.workflows.take(h.message(11, "154 lb"));
 		await waitFor(() => h.sent.length === 1);
-		expect(weights()[0]?.kg).toBeCloseTo(154 * CONFIG.weight.kgPerPound, 9);
+		expect(weights()[0]?.kg).toBe(69.9);
 		expect(h.sent[0]?.text).toBe("Got it: 69.9 kg today");
 	});
 

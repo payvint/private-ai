@@ -2,7 +2,8 @@
  * Runs the intake dataset (evals/intake/cases.json) through the reading workflow on your local model. Each case gets its own
  * temporary database and a fake chat, so nothing reaches Telegram and nothing is kept outside the temporary folder. The Claude
  * side is unusable here, so a Claude call would fail rather than spend money. It is not part of `npm run check`: it calls your
- * local model, so a run takes several minutes. Each run is written to reports/eval/.
+ * local model, so a run takes several minutes. Each run is written to reports/eval/, with every local model call of the case; the
+ * cases are synthetic, so the report holds no personal data.
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-intake.ts [--repeats 2] [--only id,id] [--think off] [--label name]
  */
@@ -12,14 +13,18 @@ import { fileURLToPath } from "node:url";
 import { CONFIG, paths } from "../src/config.ts";
 import { ollamaClient, reasoningOf } from "../src/models/ollama.ts";
 import { type Harness, harness } from "../test/workflows/harness.ts";
-import { type Case, type Observed, type Step, judgeOutcome, parseCases } from "./eval-cases.ts";
+import { type Case, type Observed, type Step, type TracedCall, judgeOutcome, parseCases, settled, tracing } from "./eval-cases.ts";
 
 interface Outcome extends Observed {
 	id: string;
 	run: number;
 	pass: boolean;
 	why: string[];
+	calls: TracedCall[];
 }
+
+/** How long one case may run before it is marked as timed out. */
+const LIMIT_MS = 180_000;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -35,7 +40,7 @@ const label = flag("label") ?? new Date().toISOString().slice(0, 16).replace(/[:
 
 const cases: Case[] = parseCases(JSON.parse(readFileSync(join(root, "evals/intake/cases.json"), "utf8")));
 const selected = only === undefined ? cases : cases.filter((c) => only.includes(c.id));
-const local = ollamaClient({ url: paths().ollamaUrl, maxTokens: CONFIG.models.local.maxTokens, think: reasoningOf(think) });
+const local = ollamaClient({ url: paths().ollamaUrl, maxTokens: CONFIG.models.local.maxTokens, contextWindow: CONFIG.models.local.contextWindow, think: reasoningOf(think) });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -51,21 +56,24 @@ function storedKgs(h: Harness): number[] {
 		.map((row) => Number(row.kg));
 }
 
-/** Waits until the workflow has said something and then been quiet for three seconds, or gives up after a minute. */
-async function settle(h: Harness): Promise<void> {
+/** The texts of the questions with no answer: the questions still open at the end of a case. */
+function openQuestionsOf(h: Harness): string[] {
+	return h.db
+		.prepare("SELECT question FROM questions WHERE answered_at IS NULL")
+		.all()
+		.map((row) => String(row.question));
+}
+
+/** Waits until no task can make progress on its own (settled on two polls in a row). False when the limit passes first. */
+async function waitSettled(h: Harness): Promise<boolean> {
 	const start = Date.now();
-	let seen = -1;
-	let quietSince = start;
-	while (Date.now() - start < 60_000) {
-		const now = h.sent.length + questionCount(h);
-		if (now !== seen) {
-			seen = now;
-			quietSince = Date.now();
-		} else if (now > 0 && Date.now() - quietSince >= 3_000) {
-			return;
-		}
+	let quietPolls = 0;
+	while (Date.now() - start < LIMIT_MS) {
+		quietPolls = settled(await h.runtime().live()) ? quietPolls + 1 : 0;
+		if (quietPolls >= 2) return true;
 		await sleep(250);
 	}
+	return false;
 }
 
 /** The messages of a case, in order: its one message, or its conversation. */
@@ -74,29 +82,33 @@ function stepsOf(c: Case): Step[] {
 }
 
 async function runCase(c: Case, run: number): Promise<Outcome> {
-	const h = await harness(local);
+	const calls: TracedCall[] = [];
+	const h = await harness(tracing(local, calls));
 	try {
 		const steps = stepsOf(c);
 		let questionsBeforeLast = 0;
+		let timedOut = false;
 		for (const [i, step] of steps.entries()) {
 			// The bot's last sent message has ID 1000 + the number sent so far (see the fake chat).
 			const replyTo = step.reply === "previous" ? 1000 + h.sent.length : undefined;
 			const command = step.text.startsWith("/") ? step.text.slice(1).split(" ")[0] : undefined;
 			questionsBeforeLast = questionCount(h);
 			await h.workflows.take(h.message(i + 1, step.text, { replyTo, command }));
-			await settle(h);
+			timedOut ||= !(await waitSettled(h));
 		}
 		await h.sweep();
-		await settle(h);
+		timedOut ||= !(await waitSettled(h));
 		const replies = h.sent.map((item) => item.text ?? "");
 		const observed: Observed = {
 			stored: storedKgs(h),
 			questions: questionCount(h) - questionsBeforeLast,
+			openQuestions: openQuestionsOf(h),
 			replies,
 			readFailed: replies.some((text) => text === CONFIG.intake.readFailedText || text === CONFIG.intake.stillUnsureText),
+			timedOut,
 		};
 		const why = judgeOutcome(c, observed);
-		return { id: c.id, run, ...observed, pass: why.length === 0, why };
+		return { id: c.id, run, ...observed, pass: why.length === 0, why, calls };
 	} finally {
 		await h.close();
 	}

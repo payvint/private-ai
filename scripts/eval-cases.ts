@@ -5,6 +5,8 @@
  * A case has `message` (one message) or `messages` (a conversation: sent in order). A message with `reply: "previous"` is a reply
  * to the bot's last sent message.
  */
+import type { LocalClient, LocalReply } from "../src/models/ollama.ts";
+import { numbersIn } from "../src/workflows/reply.ts";
 
 export interface Step {
 	text: string;
@@ -35,9 +37,41 @@ export interface Case {
 export interface Observed {
 	stored: number[];
 	questions: number;
+	/** The texts of the questions with no answer at the end of the case: a weight one of them names is not held against the store. */
+	openQuestions: string[];
 	replies: string[];
 	/** True when a reply was the workflow's read-failed or still-unsure text. */
 	readFailed: boolean;
+	/** True when the workflow was still running after the wait limit. */
+	timedOut: boolean;
+}
+
+/** One local model call of a case, in order: its rules, its content, the reply and how long it took. */
+export interface TracedCall {
+	step: string;
+	ms: number;
+	content: string;
+	reply: string;
+}
+
+/** Wraps a local client so each call is recorded in `calls`. The reply is returned unchanged. */
+export function tracing(client: LocalClient, calls: TracedCall[], now: () => number = Date.now): LocalClient {
+	return async (chat) => {
+		const start = now();
+		const reply: LocalReply = await client(chat);
+		const rules = chat.items.filter((item) => item.part === "rules").map((item) => item.text);
+		const content = chat.items.filter((item) => item.part === "content").map((item) => item.text);
+		calls.push({ step: rules.join("\n").slice(0, 60), ms: now() - start, content: content.join("\n---\n"), reply: reply.text });
+		return reply;
+	};
+}
+
+/**
+ * True when no task can make progress on its own: each is waiting for an answer, sleeping, or terminal. A pending or running
+ * task is still working, so the runner keeps waiting.
+ */
+export function settled(live: readonly { status: string }[]): boolean {
+	return live.every((task) => task.status === "waiting" || task.status === "sleeping" || task.status === "terminal");
 }
 
 const QUESTIONS = ["forbidden", "allowed", "required"];
@@ -84,15 +118,35 @@ export function parseCases(json: unknown): Case[] {
 	});
 }
 
+/**
+ * The expected kilograms that no stored one matches (missing), and the stored ones no expected one matches (extra). Each expected
+ * kilogram takes the first stored one within 0.2 kg, so the two lists hold what is left over on each side.
+ */
+export function kgDifference(stored: number[], expected: number[]): { missing: number[]; extra: number[] } {
+	const extra = [...stored];
+	const missing: number[] = [];
+	for (const kg of expected) {
+		const at = extra.findIndex((value) => Math.abs(value - kg) <= 0.2);
+		if (at < 0) missing.push(kg);
+		else extra.splice(at, 1);
+	}
+	return { missing, extra };
+}
+
 /** The reasons a case failed. An empty list means it passed. */
 export function judgeOutcome(c: Case, outcome: Observed): string[] {
 	const why: string[] = [];
 	const asked = outcome.questions > 0;
 	const storeOrAsk = outcome.stored.length === 0 && c.expect.stores.length > 0 && asked;
-	if (!sameKgs(outcome.stored, c.expect.stores) && !storeOrAsk) why.push(`stored ${JSON.stringify(outcome.stored)}, expected ${JSON.stringify(c.expect.stores)}`);
+	const { missing, extra } = kgDifference(outcome.stored, c.expect.stores);
+	// A weight an open question names is not held against the store: the question is still waiting for the person's answer.
+	const named = (kg: number) => outcome.openQuestions.some((text) => numbersIn(text).some((value) => Math.abs(value - kg) <= 0.2));
+	const unnamed = [...missing, ...extra].filter((kg) => !named(kg));
+	if (unnamed.length > 0 && !storeOrAsk) why.push(`stored ${JSON.stringify(outcome.stored)}, expected ${JSON.stringify(c.expect.stores)}`);
 	if (c.expect.question === "forbidden" && asked) why.push("asked a question");
 	if (c.expect.question === "required" && !asked) why.push("no question");
 	if (outcome.readFailed) why.push("read failed");
+	if (outcome.timedOut) why.push("timed out");
 	const last = outcome.replies.at(-1) ?? "";
 	if (c.expect.replyHas !== undefined && !last.includes(c.expect.replyHas)) why.push(`last reply lacks ${JSON.stringify(c.expect.replyHas)}`);
 	return why;
@@ -100,8 +154,6 @@ export function judgeOutcome(c: Case, outcome: Observed): string[] {
 
 /** True when the two lists hold the same kilograms, in any order, each within 0.2 kg. */
 export function sameKgs(actual: number[], expected: number[]): boolean {
-	if (actual.length !== expected.length) return false;
-	const sortedActual = [...actual].sort((a, b) => a - b);
-	const sortedExpected = [...expected].sort((a, b) => a - b);
-	return sortedActual.every((value, i) => Math.abs(value - (sortedExpected[i] ?? Number.NaN)) <= 0.2);
+	const { missing, extra } = kgDifference(actual, expected);
+	return missing.length === 0 && extra.length === 0;
 }

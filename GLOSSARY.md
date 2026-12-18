@@ -4,7 +4,7 @@ The words the docs, tickets and code use. One short entry each. "You" is the own
 
 **Ask.** A step that asks you a question, with its choices as buttons plus [Comment]. The task sleeps until your answer arrives.
 
-**Binding.** Deciding which task a message belongs to. Rules run in order: a button press, a reply to a message, a command, a message soon after a log task, a pending question. Anything else is read. See ADR 7.
+**Binding.** Deciding which task a message belongs to. Code takes these shortcuts, in order: a button press, a reply to a question's message, a reply to any other message of a task, a command. Anything else goes to the router. There are no time windows. See ADR 35.
 
 **Call log.** One record per model call, local or Claude: the exact request, the response, tokens, cost, the manifest, the labels and the gateway's decision. In the private database. See ADR 10.
 
@@ -20,7 +20,7 @@ The words the docs, tickets and code use. One short entry each. "You" is the own
 
 **Comment.** The [Comment] button on every question, for an answer that is neither choice. A plain reply to the question works the same way.
 
-**Compaction.** When a session grows past its budget, the older turns are summed up and the recent ones kept. The local model's sessions compact at about 12k tokens.
+**Compaction.** When a session grows past its budget, the older turns are summed up and the recent ones kept. The local model's sessions compact at about 61.5k tokens: its window is 65,536, with 4,000 kept in reserve (ADR 31).
 
 **Context builder.** The code that builds what a model is sent, from the task's state and a moment. See ADR 6.
 
@@ -52,7 +52,7 @@ The words the docs, tickets and code use. One short entry each. "You" is the own
 
 **Nightly run.** The run of the nightly job: collect, count, analyze trace by trace, group into problems, propose. Started by `/night` or at 03:00. It has the Mac to itself. See ADR 19.
 
-**Note.** A short message while you wait, saying what changed: every 10 minutes while a task works, or once when it waits.
+**Note.** A short message while you wait, saying what changed: every 10 minutes while a task works, or once when it has waited 5 seconds in its lane. Reactions on your message (👌 started, 👍 done, 👎 failed) are not notes. See ADR 32.
 
 **Op.** One thing a step does, such as reading the food items in a message or pushing a workout. It declares its inputs, outputs and labels, and never decides what runs next. See ADR 25.
 
@@ -70,7 +70,9 @@ The words the docs, tickets and code use. One short entry each. "You" is the own
 
 **Public writer.** The code that writes to the outbox, with the same label check as anything bound for Claude.
 
-**Reading.** Working out what a message is. Code reads first, and the local model checks that reading against the whole message, every time.
+**Reader.** The local call that reads one log workflow's part of a message, such as weight. It returns actions from that workflow's short list, and code checks each one before it runs. See ADR 35.
+
+**Reading.** Working out what a message means. The router splits the message into parts, each workflow's reader reads its part, and code checks what it read. See ADR 35.
 
 **Release.** A built copy of the repo in `~/AI_Work/private-ai-live/releases/<version>/`. `current` points at the live one, and a rollback points it back at the previous one.
 
@@ -79,6 +81,8 @@ The words the docs, tickets and code use. One short entry each. "You" is the own
 **Report page.** The nightly report as a page on localhost, opened with `npm run report`, on a port that coding sessions can't reach. See ADR 26.
 
 **Rewrite.** The local step that turns a request into its public version, with placeholders, and lists the details it is unsure about. See ADR 9.
+
+**Router.** The local call that splits a message into parts, each with its own words and a workflow from a fixed list, with the last messages of the chat in view. When unsure, it asks. See ADR 35.
 
 **Service.** pi hosting the private-ai extension, kept running by launchd, under its own macOS sandbox. It runs the live release.
 

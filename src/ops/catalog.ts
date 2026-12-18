@@ -132,7 +132,7 @@ function noReading(): Kind {
 }
 
 /** Every op of the catalog, by name. `reading` gives the reading kind, which an amendment that is not a change starts (ticket 43). */
-export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading): ReadonlyMap<string, Op> {
-	const ops = [weightStore(deps), weightReply(deps), trendCompute(deps), trendReply(deps), ...weightReaderOps(deps, reading)];
+export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading, reader: () => Kind = noReading): ReadonlyMap<string, Op> {
+	const ops = [weightStore(deps), weightReply(deps), trendCompute(deps), trendReply(deps), ...weightReaderOps(deps, reading, reader)];
 	return new Map(ops.map((entry) => [entry.name, entry]));
 }
