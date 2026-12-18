@@ -90,23 +90,32 @@ function flag(name: string): string | undefined {
 
 const repeats = Number(flag("repeats") ?? "2");
 const only = flag("only")?.split(",");
-const think = flag("think") ?? CONFIG.models.local.reasoningEffort;
 const label = flag("label") ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
 const cases: Case[] = parseCases(JSON.parse(readFileSync(join(root, "evals/intake/cases.json"), "utf8")));
 const selected = only === undefined ? cases : cases.filter((c) => only.includes(c.id));
+/** One model's run settings: from config (eval.models), with the defaults for the rest. */
+interface RunSettings {
+	think?: string;
+	maxTokens?: number;
+	temperature?: number;
+	prompts?: string;
+}
 const model = flag("model") ?? CONFIG.models.local.text;
+const entry: RunSettings = (CONFIG.eval.models as Record<string, RunSettings>)[model] ?? {};
+const run: RunSettings = { ...CONFIG.eval.defaults, ...entry };
+const think = flag("think") ?? String(run.think);
 const url = paths().ollamaUrl;
 const reasons = await takesReasoning(url, model);
 /** Eval-only overrides: the output limit (num_predict) and a fixed temperature for every local call. */
-const maxTokens = Number(flag("max-tokens") ?? CONFIG.models.local.maxTokens);
-const temperature = flag("temperature") === undefined ? undefined : Number(flag("temperature"));
+const maxTokens = Number(flag("max-tokens") ?? run.maxTokens);
+const temperature = flag("temperature") === undefined ? run.temperature : Number(flag("temperature"));
 /** Eval-only prompt set for one model (evals/intake/prompts/<label>.json): the router's and the reader's rules, when given. */
 interface PromptSet {
 	router?: string;
 	reader?: string;
 }
-const promptsFile = flag("prompts");
+const promptsFile = flag("prompts") ?? (run.prompts === undefined ? undefined : join(root, run.prompts));
 const prompts: PromptSet = promptsFile === undefined ? {} : JSON.parse(readFileSync(promptsFile, "utf8"));
 
 /** The chat with the prompt set's rules in place of the workflow's, for the router and the reader. */

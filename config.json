@@ -195,6 +195,18 @@
 			{ "command": "files", "description": "Show your files" }
 		]
 	},
+	"eval": {
+		"_about": "Run settings for scripts/eval-intake.ts, one entry per model it can run, by the model's name as ollama lists it. A model with no entry uses the defaults. A flag on the command line overrides these.",
+		"defaults": { "think": "low", "maxTokens": 2048, "temperature": 0 },
+		"models": {
+			"hf.co/unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL": { "prompts": "evals/intake/prompts/original.json" },
+			"hf.co/unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF:UD-IQ3_XXS": { "think": "off", "prompts": "evals/intake/prompts/small/nemo.json" },
+			"hf.co/unsloth/flint-v1.1-GGUF:UD-IQ3_XXS": { "prompts": "evals/intake/prompts/small/flint.json" },
+			"hf.co/LiquidAI/LFM2.5-24B-A2B-GGUF:Q4_K_M": { "prompts": "evals/intake/prompts/small/lfm24.json" },
+			"hf.co/LiquidAI/LFM3-1.7B-GGUF:latest": { "think": "off", "prompts": "evals/intake/prompts/small/lfm3.json" },
+			"hf.co/unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL": { "prompts": "evals/intake/prompts/small/gemma26.json" }
+		}
+	},
 	"intake": {
 		"answerMinutes": 60,
 		"choices": 2,
