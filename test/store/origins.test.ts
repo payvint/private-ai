@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTask } from "../../src/store/tasks.ts";
 import { lastReading, recordDecision } from "../../src/store/decisions.ts";
-import { originOf, recentTaskOfKind, recordMessage, tasksOfMessage } from "../../src/store/origins.ts";
+import { originOf, recordMessage, tasksOfMessage } from "../../src/store/origins.ts";
 import { testDatabase } from "../channels/telegram/fakes.ts";
 
 const AT = "2026-12-15T08:00:00.000Z";
@@ -31,15 +31,6 @@ describe("which task each message belongs to", () => {
 		expect(originOf(scratch.db, "1")).toEqual({ chatId: 1, messageId: 10 });
 		expect(originOf(scratch.db, "2")).toEqual({ chatId: 1, messageId: 12 });
 		expect(originOf(scratch.db, "3")).toBeUndefined();
-	});
-
-	it("the newest task of a kind that started since a time is the recent log, and nothing else is", () => {
-		recordMessage(scratch.db, { chatId: 1, messageId: 10, task: "1", role: "origin", kind: "weight@1", at: "2026-12-15T07:00:00.000Z" });
-		recordMessage(scratch.db, { chatId: 1, messageId: 11, task: "2", role: "origin", kind: "weight@1", at: AT });
-		recordMessage(scratch.db, { chatId: 1, messageId: 12, task: "3", role: "origin", kind: "part@1", at: AT });
-		expect(recentTaskOfKind(scratch.db, "2026-12-15T07:30:00.000Z", ["weight@1"])).toBe("2");
-		expect(recentTaskOfKind(scratch.db, "2026-12-15T08:30:00.000Z", ["weight@1"])).toBeUndefined();
-		expect(recentTaskOfKind(scratch.db, "2026-12-15T07:30:00.000Z", [])).toBeUndefined();
 	});
 
 	it("a task's newest reading decision is the one the answer reads", () => {

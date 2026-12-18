@@ -23,6 +23,15 @@ function unitOf(word: string): WeightUnit {
 
 const WEIGHT = /(\d+(?:[.,]\d+)?)\s*(kgs?|kilos?|lbs?|pounds?)\b/giu;
 
+/** A unit word, also straight after a number ("72kg"), but not inside a longer word. */
+const UNIT_WORD = /(?<!\p{L})(kgs?|kilos?|lbs?|pounds?)\b/iu;
+
+/** The unit a message writes, from its first unit word, or undefined when it writes none. Used to read a follow-up's value. */
+export function unitWritten(text: string): WeightUnit | undefined {
+	const match = UNIT_WORD.exec(text);
+	return match === null ? undefined : unitOf(String(match[1]));
+}
+
 /** The weights in a message, in the order they appear. A value that is not a finite number above zero is not a weight. */
 export function draftOf(text: string): DraftWeight[] {
 	const drafts: DraftWeight[] = [];

@@ -1,11 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG } from "../../src/config.ts";
-import type { AnswerResult, Kind, LiveTask, Runtime } from "../../src/core/runtime/types.ts";
-import { rememberMessage } from "../../src/channels/telegram/store.ts";
+import type { Kind, LiveTask, Runtime } from "../../src/core/runtime/types.ts";
 import { type Inbound, take } from "../../src/intake/take.ts";
 import { createTask } from "../../src/store/tasks.ts";
-import { questionLog } from "../../src/store/questions.ts";
 import { recordMessage } from "../../src/store/origins.ts";
 import type { Kinds, WorkflowDeps } from "../../src/workflows/deps.ts";
 import { fakeLog, testDatabase } from "../channels/telegram/fakes.ts";
@@ -15,19 +13,18 @@ const AT = "2026-12-15T08:00:00.000Z";
 const NOW = Date.parse(AT);
 const MINUTE = 60_000;
 
-const kind = (name: string) => ({ name, version: 1, first: "start", phases: {} }) as unknown as Kind;
-const amendKind = kind("weight-amend");
+const kind = (name: string, version = 1) => ({ name, version, first: "start", phases: {} }) as unknown as Kind;
+const readerKind = kind("weight", 2);
 const kinds: Kinds = {
 	reading: kind("reading"),
-	trend: kind("trend"),
-	weight: kind("weight"),
-	amends: { "weight@1": amendKind, "weight-amend@1": amendKind },
+	trend: kind("trend", 2),
+	reader: readerKind,
+	amends: { "weight@1": readerKind, "weight@2": readerKind },
 };
 
-/** A runtime that records what it was asked to start and answer; a refused answer is the outcome given. */
-function recordingRuntime(outcome: AnswerResult = "delivered") {
+/** A runtime that records what it was asked to start. */
+function recordingRuntime() {
 	const started: Array<{ kind: string; input: Record<string, unknown> }> = [];
-	const answers: Array<{ task: number; question: number; text: string }> = [];
 	const runtime: Runtime = {
 		async start(startKind: Kind, input: unknown) {
 			started.push({ kind: startKind.name, input: input as Record<string, unknown> });
@@ -36,16 +33,15 @@ function recordingRuntime(outcome: AnswerResult = "delivered") {
 		async stop() {
 			return "unknown";
 		},
-		async answer(task, question, text) {
-			answers.push({ task, question, text });
-			return outcome;
+		async answer() {
+			return "delivered";
 		},
 		async live(): Promise<LiveTask[]> {
 			return [];
 		},
 		async close() {},
 	};
-	return { runtime, started, answers };
+	return { runtime, started };
 }
 
 function message(overrides: Partial<Inbound> = {}): Inbound {
@@ -92,12 +88,10 @@ describe("taking a message: the binding rules and where each one sends the messa
 		recordMessage(db, { chatId: 1, messageId, task: id, role, at });
 	}
 
-	/** A question the telegram chat sent for a task, asked at a time. */
-	function sentQuestion(task: string, text: string, askedAt: string, messageId: number): number {
-		createTask(db, { id: task, plan: {}, at: askedAt });
-		const id = questionLog(db).asked(Number(task), "read", text, askedAt, ["first", "second"]);
-		rememberMessage(db, 1, messageId, id, "question");
-		return id;
+	/** A task started as a kind, such as "weight@1", with its origin message. */
+	function seedKind(id: string, label: string, messageId: number, at = AT): void {
+		createTask(db, { id, plan: { kind: label }, at });
+		recordMessage(db, { chatId: 1, messageId, task: id, role: "origin", kind: label, at });
 	}
 
 	it("a message with no text is said so, and nothing starts", async () => {
@@ -114,21 +108,11 @@ describe("taking a message: the binding rules and where each one sends the messa
 		expect(recorder.started).toEqual([]);
 	});
 
-	it("a reply to one task reads the message under that task, with the draft of its weight", async () => {
+	it("a reply to a task that is not amended is read as a new message, with the reply as its bound", async () => {
 		seedTask("7", 5);
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "70 kg", messageId: 11, replyTo: 5 }));
-		expect(recorder.started).toHaveLength(1);
-		expect(recorder.started[0]).toMatchObject({
-			kind: "reading",
-			input: {
-				chatId: 1,
-				messageId: 11,
-				text: "70 kg",
-				drafts: [{ kind: "weight", value: 70, unit: "kg", text: "70 kg" }],
-				bound: { rule: "reply", task: "7" },
-			},
-		});
+		expect(recorder.started).toMatchObject([{ kind: "reading", input: { chatId: 1, messageId: 11, text: "70 kg", bound: { rule: "reply" } } }]);
 		expect(decisionRows()).toEqual([{ task: "7", rule: "reply" }]);
 	});
 
@@ -150,72 +134,35 @@ describe("taking a message: the binding rules and where each one sends the messa
 		expect(recorder.started).toEqual([]);
 	});
 
-	it("/trend starts the trend workflow, and another command reads the message with its name", async () => {
+	it("/trend starts the trend workflow, and /weight the weight reader; another command reads the message with its name", async () => {
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "/trend weight", command: "trend", messageId: 11 }));
 		expect(recorder.started[0]).toMatchObject({ kind: "trend", input: { bound: { rule: "command", command: "trend" } } });
 		await take(depsWith(recorder.runtime), kinds, message({ text: "/weight 70", command: "weight", messageId: 12 }));
-		expect(recorder.started[1]).toMatchObject({ kind: "reading", input: { bound: { rule: "command", command: "weight" } } });
+		expect(recorder.started[1]).toMatchObject({ kind: "weight", input: { text: "70", message: "70", rule: "command" } });
+		await take(depsWith(recorder.runtime), kinds, message({ text: "/food rice", command: "food", messageId: 13 }));
+		expect(recorder.started[2]).toMatchObject({ kind: "reading", input: { bound: { rule: "command", command: "food" } } });
 	});
 
-	it("the one question sent within the window gets the message as its answer, and the task is told", async () => {
-		sentQuestion("3", "Which one?", new Date(NOW - 5 * MINUTE).toISOString(), 50);
+	it("a message sent soon after a weight, with no reply, is read by the router, not bound to the weight by timing", async () => {
+		seedKind("9", "weight@2", 6);
 		const recorder = recordingRuntime();
-		await take(depsWith(recorder.runtime), kinds, message({ text: "first", messageId: 12 }));
-		expect(recorder.answers).toEqual([{ task: 3, question: 1, text: "first" }]);
-		expect(recorder.started).toEqual([]);
-		expect(chat.sent).toEqual([{ chatId: 1, text: CONFIG.telegram.noteText, replyTo: 12, markup: undefined }]);
-		expect(decisionRows()).toEqual([{ task: "3", rule: "answer" }]);
-	});
-
-	it("a question asked before the window does not take the message", async () => {
-		sentQuestion("3", "Which one?", new Date(NOW - 11 * MINUTE).toISOString(), 50);
-		const recorder = recordingRuntime();
-		await take(depsWith(recorder.runtime), kinds, message({ text: "first" }));
-		expect(recorder.answers).toEqual([]);
+		await take(depsWith(recorder.runtime), kinds, message({ text: "no 72", messageId: 12, sentAt: new Date(NOW + MINUTE).toISOString() }));
 		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "read" } } }]);
+		expect(decisionRows()).toEqual([{ task: null, rule: "read" }]);
 	});
 
-	it("two questions open at once are not one answer: the message is read", async () => {
-		sentQuestion("3", "Which one?", new Date(NOW - MINUTE).toISOString(), 50);
-		sentQuestion("4", "Which other one?", new Date(NOW - MINUTE).toISOString(), 51);
-		const recorder = recordingRuntime();
-		await take(depsWith(recorder.runtime), kinds, message({ text: "first" }));
-		expect(recorder.answers).toEqual([]);
-		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "read" } } }]);
-	});
-
-	it("an answer the task refuses says the question is closed, and with no channel nothing is said", async () => {
-		sentQuestion("3", "Which one?", new Date(NOW - MINUTE).toISOString(), 50);
-		const recorder = recordingRuntime("refused");
-		await take(depsWith(recorder.runtime), kinds, message({ text: "first", messageId: 12 }));
-		expect(chat.sent).toEqual([{ chatId: 1, text: CONFIG.telegram.noAnswerText, replyTo: 12, markup: undefined }]);
-		expect(recorder.answers).toHaveLength(1);
-
-		questionLog(db).answered(3, 1, "first", AT);
-		sentQuestion("4", "Another?", new Date(NOW - MINUTE).toISOString(), 51);
-		const quiet = recordingRuntime("refused");
-		await expect(take(depsWith(quiet.runtime, {}), kinds, message({ text: "second" }))).resolves.toBeUndefined();
-		expect(quiet.answers).toEqual([{ task: 4, question: 2, text: "second" }]);
-	});
-
-	/** A task started as a kind, such as "weight@1", with its origin message. */
-	function seedKind(id: string, label: string, messageId: number, at = AT): void {
-		createTask(db, { id, plan: { kind: label }, at });
-		recordMessage(db, { chatId: 1, messageId, task: id, role: "origin", kind: label, at });
-	}
-
-	it("a reply to a weight's reply starts an amendment of that weight, with the follow-up as its origin", async () => {
+	it("a reply to a weight's reply starts an amendment of that weight, with the reply as its origin", async () => {
 		seedKind("7", "weight@1", 5);
 		recordMessage(db, { chatId: 1, messageId: 6, task: "7", role: "reply", at: AT });
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "no, 72.0", messageId: 11, replyTo: 6 }));
 		expect(recorder.started).toEqual([
-			{ kind: "weight-amend", input: { chatId: 1, messageId: 11, text: "no, 72.0", sentAt: AT, amends: "7", rule: "reply" } },
+			{ kind: "weight", input: { chatId: 1, messageId: 11, text: "no, 72.0", message: "no, 72.0", sentAt: AT, replyTo: 6, rule: "reply" } },
 		]);
 		expect(decisionRows()).toEqual([{ task: "7", rule: "reply" }]);
 		const origin = db.prepare("SELECT role, kind FROM task_messages WHERE message_id = 11").get();
-		expect(origin).toEqual({ role: "origin", kind: "weight-amend@1" });
+		expect(origin).toEqual({ role: "origin", kind: "weight@2" });
 	});
 
 	it("a reply to a trend's reply is read as a new message, since a trend has no amendment", async () => {
@@ -223,23 +170,7 @@ describe("taking a message: the binding rules and where each one sends the messa
 		recordMessage(db, { chatId: 1, messageId: 6, task: "7", role: "reply", at: AT });
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "no, 72.0", messageId: 11, replyTo: 6 }));
-		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply", task: "7" } } }]);
-	});
-
-	it("a message within the window after a weight task is an amendment of it, when its kind is amendable", async () => {
-		seedKind("9", "weight@1", 6);
-		const recorder = recordingRuntime();
-		await take(depsWith(recorder.runtime), kinds, message({ text: "no, 72.0", messageId: 12 }));
-		expect(recorder.started).toMatchObject([{ kind: "weight-amend", input: { amends: "9" } }]);
-		expect(decisionRows()).toEqual([{ task: "9", rule: "recent" }]);
-	});
-
-	it("a message after the window, or after a task whose kind does not amend, is read as a new message", async () => {
-		seedKind("9", "weight@1", 6, new Date(NOW - 11 * MINUTE).toISOString());
-		seedKind("10", "trend@2", 7);
-		const recorder = recordingRuntime();
-		await take(depsWith(recorder.runtime), kinds, message({ text: "more" }));
-		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "read" } } }]);
+		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply" } } }]);
 	});
 
 	it("a task with no kind in its plan is never amended", async () => {
@@ -247,6 +178,6 @@ describe("taking a message: the binding rules and where each one sends the messa
 		db.prepare("UPDATE task_messages SET kind = 'weight@1' WHERE task_id = '9'").run();
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "more", messageId: 11, replyTo: 6 }));
-		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply", task: "9" } } }]);
+		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply" } } }]);
 	});
 });

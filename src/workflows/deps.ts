@@ -12,6 +12,7 @@ import type { AppLog } from "../log/app-log.ts";
 import { type GatewayOptions, runStep } from "../models/gateway.ts";
 import type { StepRequest } from "../models/types.ts";
 import { hasTaskSummary, saveTaskSummary } from "../store/memory.ts";
+import { recordHistory } from "../store/history.ts";
 import { recordMessage } from "../store/origins.ts";
 import { createTask } from "../store/tasks.ts";
 
@@ -37,12 +38,13 @@ export interface WorkflowDeps {
 	zone?: string;
 }
 
-/** The task kinds the intake starts: the reading, the trend answer, and the weight store. `amends` maps a kind's label, such as
- * "weight@1", to the kind that amends it: a follow-up to such a task starts that kind (ticket 43). */
+/** The task kinds the intake starts: the reading (the router), the trend answer, and the weight reader (weight@2). `amends` maps a
+ * kind's label, such as "weight@1", to the kind that amends it: a reply to such a task starts that kind (ticket 43, and ticket 50 for
+ * the reader). */
 export interface Kinds {
 	reading: Kind;
 	trend: Kind;
-	weight: Kind;
+	reader: Kind;
 	amends: Readonly<Record<string, Kind>>;
 }
 
@@ -61,11 +63,21 @@ export function labelOf(kind: Kind): string {
 	return `${kind.name}@${kind.version}`;
 }
 
+/**
+ * Sends a text through the notify port, and keeps it in the chat history (ticket 49). Every text the workflows send goes through
+ * here, so the history holds what the bot said. Returns the new message's ID.
+ */
+export async function sendKept(db: DatabaseSync, now: () => Date, notify: Notifier, chatId: number, text: string, replyTo: number): Promise<number> {
+	const sent = await notify(chatId, text, replyTo);
+	recordHistory(db, { chatId, messageId: sent, fromYou: false, text, at: now().toISOString() });
+	return sent;
+}
+
 /** Sends a reply for a task, and records it under that task. Throws when no channel is connected. */
 export async function say(deps: WorkflowDeps, task: TaskRef, message: Message, text: string): Promise<void> {
 	const notify = deps.ports.notify;
 	if (notify === undefined) throw new Error("no channel is connected to reply on");
-	const sent = await notify(message.chatId, text, message.messageId);
+	const sent = await sendKept(deps.db, deps.now, notify, message.chatId, text, message.messageId);
 	recordMessage(deps.db, { chatId: message.chatId, messageId: sent, task: String(task), role: "reply", at: deps.now().toISOString() });
 }
 

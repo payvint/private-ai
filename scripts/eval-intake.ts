@@ -2,7 +2,8 @@
  * Runs the intake dataset (evals/intake/cases.json) through the reading workflow on your local model. Each case gets its own
  * temporary database and a fake chat, so nothing reaches Telegram and nothing is kept outside the temporary folder. The Claude
  * side is unusable here, so a Claude call would fail rather than spend money. It is not part of `npm run check`: it calls your
- * local model, so a run takes several minutes. Each run is written to reports/eval/.
+ * local model, so a run takes several minutes. Each run is written to reports/eval/, with every local model call of the case; the
+ * cases are synthetic, so the report holds no personal data.
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-intake.ts [--repeats 2] [--only id,id] [--think off] [--label name]
  */
@@ -12,34 +13,18 @@ import { fileURLToPath } from "node:url";
 import { CONFIG, paths } from "../src/config.ts";
 import { ollamaClient, reasoningOf } from "../src/models/ollama.ts";
 import { type Harness, harness } from "../test/workflows/harness.ts";
+import { type Case, type Observed, type Step, type TracedCall, judgeOutcome, parseCases, settled, tracing } from "./eval-cases.ts";
 
-interface Expect {
-	/**
-	 * The kilograms that must be stored, in any order, each within 0.2 kg. Storing nothing is also right when a question is asked
-	 * instead: asking when unsure is a valid reply, so a question passes where a store was expected. Nothing stored and no question
-	 * is a silent miss, and fails.
-	 */
-	stores: number[];
-	/** Whether a question may, must, or must not be asked. */
-	question: "forbidden" | "allowed" | "required";
-}
-
-interface Case {
-	id: string;
-	message: string;
-	expect: Expect;
-}
-
-interface Outcome {
+interface Outcome extends Observed {
 	id: string;
 	run: number;
-	stored: number[];
-	questions: number;
-	asked: boolean;
-	replies: string[];
 	pass: boolean;
 	why: string[];
+	calls: TracedCall[];
 }
+
+/** How long one case may run before it is marked as timed out. */
+const LIMIT_MS = 180_000;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -53,9 +38,9 @@ const only = flag("only")?.split(",");
 const think = flag("think") ?? CONFIG.models.local.reasoningEffort;
 const label = flag("label") ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
-const cases = JSON.parse(readFileSync(join(root, "evals/intake/cases.json"), "utf8")) as Case[];
+const cases: Case[] = parseCases(JSON.parse(readFileSync(join(root, "evals/intake/cases.json"), "utf8")));
 const selected = only === undefined ? cases : cases.filter((c) => only.includes(c.id));
-const local = ollamaClient({ url: paths().ollamaUrl, maxTokens: CONFIG.models.local.maxTokens, think: reasoningOf(think) });
+const local = ollamaClient({ url: paths().ollamaUrl, maxTokens: CONFIG.models.local.maxTokens, contextWindow: CONFIG.models.local.contextWindow, think: reasoningOf(think) });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,55 +48,67 @@ function questionCount(h: Harness): number {
 	return Number(h.db.prepare("SELECT count(*) AS n FROM questions").get()?.n ?? 0);
 }
 
+/** The kilograms of the current weights: the rows nobody superseded. */
 function storedKgs(h: Harness): number[] {
 	return h.db
-		.prepare("SELECT kg FROM weights ORDER BY id")
+		.prepare("SELECT kg FROM weights WHERE superseded_by IS NULL ORDER BY id")
 		.all()
 		.map((row) => Number(row.kg));
 }
 
-function sameKgs(actual: number[], expected: number[]): boolean {
-	if (actual.length !== expected.length) return false;
-	const sortedActual = [...actual].sort((a, b) => a - b);
-	const sortedExpected = [...expected].sort((a, b) => a - b);
-	return sortedActual.every((value, i) => Math.abs(value - (sortedExpected[i] ?? Number.NaN)) <= 0.2);
+/** The texts of the questions with no answer: the questions still open at the end of a case. */
+function openQuestionsOf(h: Harness): string[] {
+	return h.db
+		.prepare("SELECT question FROM questions WHERE answered_at IS NULL")
+		.all()
+		.map((row) => String(row.question));
 }
 
-/** Waits until the workflow has said something and then been quiet for three seconds, or gives up after a minute. */
-async function settle(h: Harness): Promise<void> {
+/** Waits until no task can make progress on its own (settled on two polls in a row). False when the limit passes first. */
+async function waitSettled(h: Harness): Promise<boolean> {
 	const start = Date.now();
-	let seen = -1;
-	let quietSince = start;
-	while (Date.now() - start < 60_000) {
-		const now = h.sent.length + questionCount(h);
-		if (now !== seen) {
-			seen = now;
-			quietSince = Date.now();
-		} else if (now > 0 && Date.now() - quietSince >= 3_000) {
-			return;
-		}
+	let quietPolls = 0;
+	while (Date.now() - start < LIMIT_MS) {
+		quietPolls = settled(await h.runtime().live()) ? quietPolls + 1 : 0;
+		if (quietPolls >= 2) return true;
 		await sleep(250);
 	}
+	return false;
+}
+
+/** The messages of a case, in order: its one message, or its conversation. */
+function stepsOf(c: Case): Step[] {
+	return c.messages ?? [{ text: c.message ?? "" }];
 }
 
 async function runCase(c: Case, run: number): Promise<Outcome> {
-	const h = await harness(local);
+	const calls: TracedCall[] = [];
+	const h = await harness(tracing(local, calls));
 	try {
-		await h.workflows.take(h.message(1, c.message));
-		await settle(h);
+		const steps = stepsOf(c);
+		let questionsBeforeLast = 0;
+		let timedOut = false;
+		for (const [i, step] of steps.entries()) {
+			// The bot's last sent message has ID 1000 + the number sent so far (see the fake chat).
+			const replyTo = step.reply === "previous" ? 1000 + h.sent.length : undefined;
+			const command = step.text.startsWith("/") ? step.text.slice(1).split(" ")[0] : undefined;
+			questionsBeforeLast = questionCount(h);
+			await h.workflows.take(h.message(i + 1, step.text, { replyTo, command }));
+			timedOut ||= !(await waitSettled(h));
+		}
 		await h.sweep();
-		await settle(h);
-		const stored = storedKgs(h);
-		const questions = questionCount(h);
+		timedOut ||= !(await waitSettled(h));
 		const replies = h.sent.map((item) => item.text ?? "");
-		const why: string[] = [];
-		const asked = questions > 0;
-		const storeOrAsk = stored.length === 0 && c.expect.stores.length > 0 && asked;
-		if (!sameKgs(stored, c.expect.stores) && !storeOrAsk) why.push(`stored ${JSON.stringify(stored)}, expected ${JSON.stringify(c.expect.stores)}`);
-		if (c.expect.question === "forbidden" && asked) why.push("asked a question");
-		if (c.expect.question === "required" && !asked) why.push("no question");
-		if (replies.some((text) => text === CONFIG.intake.readFailedText || text === CONFIG.intake.stillUnsureText)) why.push("read failed");
-		return { id: c.id, run, stored, questions, asked, replies, pass: why.length === 0, why };
+		const observed: Observed = {
+			stored: storedKgs(h),
+			questions: questionCount(h) - questionsBeforeLast,
+			openQuestions: openQuestionsOf(h),
+			replies,
+			readFailed: replies.some((text) => text === CONFIG.intake.readFailedText || text === CONFIG.intake.stillUnsureText),
+			timedOut,
+		};
+		const why = judgeOutcome(c, observed);
+		return { id: c.id, run, ...observed, pass: why.length === 0, why, calls };
 	} finally {
 		await h.close();
 	}

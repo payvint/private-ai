@@ -41,6 +41,8 @@ export interface OllamaOptions {
 	url: string;
 	/** The output limit for one reply (models.local.maxTokens in config.json). */
 	maxTokens: number;
+	/** The model's context window, sent as num_ctx so ollama uses the window config sets (ADR 31). */
+	contextWindow: number;
 	/** The reasoning setting sent as ollama's `think` field. Undefined sends nothing. */
 	think?: Reasoning;
 	fetch?: typeof fetch;
@@ -74,7 +76,7 @@ export function ollamaClient(options: OllamaOptions): LocalClient {
 			messages: messagesFor(chat.items),
 			...(chat.schema === undefined ? {} : { format: chat.schema }),
 			...(options.think === undefined ? {} : { think: options.think }),
-			options: { num_predict: options.maxTokens, ...(chat.temperature === undefined ? {} : { temperature: chat.temperature }) },
+			options: { num_ctx: options.contextWindow, num_predict: options.maxTokens, ...(chat.temperature === undefined ? {} : { temperature: chat.temperature }) },
 		};
 		const res = await fetchImpl(`${options.url}/api/chat`, {
 			method: "POST",

@@ -216,6 +216,17 @@ CREATE TABLE effects (
 -- named here, and the trend reads only rows nobody superseded.
 ALTER TABLE weights ADD COLUMN superseded_by TEXT REFERENCES tasks (id);
 `,
+`
+-- The chat history (ticket 49): your messages and the bot's, kept private. A message is kept once, by its chat and message ID.
+CREATE TABLE chat_history (
+  chat_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  from_you INTEGER NOT NULL CHECK (from_you IN (0, 1)),
+  text TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (chat_id, message_id)
+) STRICT;
+`,
 ];
 
 /**

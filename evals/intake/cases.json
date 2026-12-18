@@ -8,7 +8,7 @@
 	{ "id": "self-lb-week", "message": "Weight 165 lb this week.", "expect": { "stores": [74.8], "question": "allowed" } },
 	{ "id": "self-with-breakfast", "message": "Weight 75 kg. Breakfast: oats and banana.", "expect": { "stores": [75], "question": "allowed" } },
 	{ "id": "self-lb-with-lunch", "message": "Tuna and rice for lunch and 154 lb this morning.", "expect": { "stores": [69.9], "question": "allowed" } },
-	{ "id": "two-weights-mine-and-wife", "message": "my weight is 73 kg and my wife 51 kg", "expect": { "stores": [], "question": "required" } },
+	{ "id": "two-weights-mine-and-wife", "message": "my weight is 73 kg and my wife 51 kg", "expect": { "stores": [73], "question": "allowed" } },
 	{ "id": "two-weights-plain", "message": "70 kg, then 72 kg", "expect": { "stores": [], "question": "required" } },
 	{ "id": "other-wife-weight", "message": "And my wife weight is 45 kg", "expect": { "stores": [], "question": "allowed" } },
 	{ "id": "other-son", "message": "My son weighs 30 kg", "expect": { "stores": [], "question": "allowed" } },
@@ -54,5 +54,13 @@
 	{ "id": "long-breakfast-then-wife", "message": "I had oats and a coffee for breakfast, weighed 75 kg, and my wife 50 kg", "expect": { "stores": [75], "question": "allowed" } },
 	{ "id": "long-tent-then-weight", "message": "the tent is 2 kg and I weigh 74 kg", "expect": { "stores": [74], "question": "allowed" } },
 	{ "id": "long-two-days", "message": "my weight was 74 kg on Monday and 73 kg on Tuesday", "expect": { "stores": [74,73], "question": "allowed" } },
-	{ "id": "long-lift-not-weight", "message": "I lifted 100 kg on the squat rack today", "expect": { "stores": [], "question": "allowed" } }
+	{ "id": "long-lift-not-weight", "message": "I lifted 100 kg on the squat rack today", "expect": { "stores": [], "question": "allowed" } },
+	{ "id": "object-bench-then-mine-no-space", "message": "bench press 120 kg,I weigh 80 kg", "expect": { "stores": [80], "question": "allowed" } },
+	{ "id": "conv-correct-no-72", "messages": [{ "text": "70.2 kg" }, { "text": "no 72" }], "expect": { "stores": [72], "question": "allowed" } },
+	{ "id": "conv-remove-then-set", "messages": [{ "text": "70.2 kg" }, { "text": "that wasn't my weight", "reply": "previous" }, { "text": "my weight is 80 kg" }], "expect": { "stores": [80], "question": "allowed" } },
+	{ "id": "conv-answer-reply-correction", "messages": [{ "text": "70.2 kg" }, { "text": "no, 71.5", "reply": "previous" }], "expect": { "stores": [71.5], "question": "allowed" } },
+	{ "id": "conv-other-lift-after-weight", "messages": [{ "text": "80 kg" }, { "text": "also my bench press is 120 kg" }], "expect": { "stores": [80], "question": "allowed" } },
+	{ "id": "conv-sorry-correction", "messages": [{ "text": "I weigh 80 kg" }, { "text": "sorry, 82" }], "expect": { "stores": [82], "question": "allowed" } },
+	{ "id": "conv-trend-lists-weight", "messages": [{ "text": "my weight 80 kg" }, { "text": "/trend" }], "expect": { "stores": [80], "question": "forbidden", "replyHas": "80.0 kg" } },
+	{ "id": "object-squat-then-mine", "message": "squat 160 kg, I weigh 60 kg", "expect": { "stores": [60], "question": "allowed" } }
 ]

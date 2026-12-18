@@ -45,9 +45,10 @@ You first. Then your family, on a family server with users and permissions. Then
 
 - **It runs all the time on your Mac,** so Telegram messages and scheduled jobs are handled while you're away. It starts when you log in and comes back by itself after a crash; after a restart, it starts once you log in again. It's one pi extension, and macOS keeps it running, so no other extension is needed.
 - **Nothing is lost while the Mac is away.** The Mac is off or offline for less than a day at a time, and Telegram keeps unread messages for 24 hours, so they wait there and the Mac works through them in order when it's back.
-- **Every message gets a reply quoting it,** and the reply is the response itself: what was stored for a weight, such as "Got it: 70.2 kg today", the numbers for food, the evaluation for training, the answer for anything else. The local model writes it, and code checks that every number in it is one that code read or computed.
+- **Every message gets a reply quoting it,** and the reply is the response itself: what was stored for a weight, such as "Got it: 70.2 kg today", the numbers for food, the evaluation for training, the answer for anything else. Code writes the reply when it knows all of it, such as a weight's "Got it: 70.2 kg today" (ADR 33). The local model writes the rest, and code checks that every number in it is one that code read or computed.
+- **Reactions:** the bot reacts on your message: 👌 when it starts, 👍 when it is done, 👎 when it failed (ADR 32).
 - **A task that works longer than 10 minutes** sends a progress note every 10 minutes, as a reply to your message, with its current step: researching, planning, testing, and so on.
-- **A task that has to wait says so once,** instead of every 10 minutes. That covers waiting for another task, for your answer, or for your watch to upload a workout to Garmin Connect. When a task blocked by another one goes on, it says "Working on your task now", then replies. If you see neither a reply nor a note after 10 minutes, the Mac is away, and your message waits in Telegram.
+- **A task that has to wait says so once,** after 5 seconds, instead of every 10 minutes. That covers waiting for another task, for your answer, or for your watch to upload a workout to Garmin Connect. When a task blocked by another one goes on, it says "Working on your task now", then replies. If you see neither a reply nor a note after 10 minutes, the Mac is away, and your message waits in Telegram.
 - **At night:**
   - You start the nightly run with `/night` when you go to sleep. If you forget, it starts at 03:00.
   - It has the Mac to itself. A message you send meanwhile gets one note that it's blocked, then "Working on your task now" when the run ends, then the reply.
@@ -59,13 +60,13 @@ You first. Then your family, on a family server with users and permissions. Then
 - **Every request is a task:**
   - It starts from a context that code builds for it: the instructions, the history and memory it needs, and handles to the data it may use. Private data reaches only the steps on the Mac.
   - Inside the task, the work loop is a normal session, as in pi or Claude Code. Models are trained on that, and it is proven for coding.
-  - When a session grows, it compacts as usual: the older turns are summed up and the recent ones kept. The local model's sessions compact early, at about 12 thousand tokens, since small models lose accuracy as the context grows.
+  - When a session grows, it compacts as usual: the older turns are summed up and the recent ones kept. The local model's sessions compact at about 61.5 thousand tokens: its window is 65,536, and 4,000 stay in reserve (ADR 31).
   - When the task ends, its result and what was learned are saved and the session closes. The next task builds its own context.
   - Tasks are durable. A task waits for a time or for your answer without holding anything, and goes on where it stopped after a crash or a restart. They run on pi-durable, pi's own runtime for this, behind a thin interface of ours.
-  - **Follow-ups:** replying to your earlier message, or to the bot's reply, always adds to that task. Without a reply, rules catch the common case ("also a banana" right after a meal), and anything unclear is asked.
+  - **Follow-ups:** replying to your earlier message, or to the bot's reply, always adds to that task. Without a reply, a router reads the message with the last messages in view ("also a banana" right after a meal), and anything unclear is asked (ADR 35).
   - **Two lanes.** Local model steps run one at a time. Claude steps wait on the network, not on the Mac, so they run in a lane of their own; how many run at once is a setting, one to start. In each lane, your messages come first, then scheduled jobs, then background work.
   - **One local queue for the whole Mac.** You have one local model, so everything that uses it waits in one queue: the service, the nightly run, and Claude Code's dev copy, which comes last. Tests use a fake model, so checks and deploys never wait for it.
-- **Logs** stay on the Mac. You write them as plain text. Code reads each message first, such as "70.2 kg", and the local model checks that reading against the whole message, every time. It may overrule code: "is it possible to buy tuna with 90 kg of weight for my birthday" is a question, not a weight. Commands are optional shortcuts. When it isn't sure whether a message is a log or a request, it asks. A message can also be both, and then it is split in two.
+- **Logs** stay on the Mac. You write them as plain text. A router reads each message with the last messages in view and splits it into parts. Each log's reader reads its part, and code checks every action before it runs. For example, "is it possible to buy tuna with 90 kg of weight for my birthday" is a question, not a weight. Commands are optional shortcuts. When it isn't sure whether a message is a log or a request, it asks. A message can also be both, and then it is split in two.
   - **Food,** typed or as a photo read by a local vision model: the reply gives this meal's calories and protein, and today's totals. The numbers come from USDA's food data, kept on the Mac, since searching USDA online would tell it what you eat. Later, a small table of your own foods fills up from it as you log them.
   - **Weight:** "Got it: 70.2 kg today", with trends on request.
   - **Training:** the reply evaluates the session, says whether you're on plan for your goal, and compares it with similar past sessions. When you say you've finished, it pulls the activity from Garmin (heart rate, laps, sets, each workout step) and adds what you said about how it felt. Until your Garmin server can read activities, it works from what you write.
@@ -100,10 +101,10 @@ Telegram on the phone, every day, and Claude Code in the terminal on the Mac, st
 
 ## Models and tools (M1 Pro, 32 GB)
 
-- A fast local text model: LFM2.5 today, open to experiments.
+- A fast local text model: gpt-oss:20b today (ADR 30), open to experiments.
 - A local vision model for food photos, and later scans. It'll be chosen by testing candidates that fit in 32 GB; a photo may take 1 to 5 minutes.
 - Claude: Haiku, Sonnet or Opus, with an effort (thinking) level set per step. It runs through Claude Code on your plan, because Claude through pi would bill extra usage. A monthly cap leaves room for your own coding, and `/stats` shows the cap, your plan's 5-hour and weekly use, and extra usage against its limit.
-- Laya: a fast, simple and fairly smart classifier for small decisions, such as "is this a log?" or "which workflow?", used where it helps.
+- Laya is out of milestone 1 (ADR 34). The router's logged decisions are the data to train it later (ADR 35).
 - Your Garmin MCP server, in `~/AI_Work/Garmin_ConnectIQ`: it puts plans on the watch (push, schedule, list, delete). With two read tools, which Claude Code can add there, it also pulls your activities. Its Garmin login stays outside `~/AI_Work`.
 
 ## Feedback

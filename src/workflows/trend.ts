@@ -3,6 +3,7 @@
  * both; the local model only phrases the reply, and the reply's numbers are checked against the facts code gives.
  */
 import { CONFIG } from "../config.ts";
+import { localDay } from "../core/day.ts";
 import type { Bound } from "./bound.ts";
 import type { Message } from "./deps.ts";
 import { fill, formatKg, signed } from "./text.ts";
@@ -39,6 +40,28 @@ export function trendOf(points: readonly Point[], since: string): Trend {
 	if (first === undefined || last === undefined) return { count: 0 };
 	const average = round1(inside.reduce((sum, point) => sum + point.kg, 0) / inside.length);
 	return inside.length < 2 ? { count: inside.length, average } : { count: inside.length, average, change: round1(last.kg - first.kg) };
+}
+
+/**
+ * The list of stored weights: a header, then one line per local day with weights, oldest day first. Each day's weights are in time
+ * order. Code writes it, so the model's number check does not cover it. No points give no list.
+ */
+export function weightLines(points: readonly Point[], days: number, zone: string | undefined): string[] {
+	if (points.length === 0) return [];
+	const dayFormat = new Intl.DateTimeFormat(CONFIG.time.locale, { weekday: "short", day: "numeric", month: "short", timeZone: zone });
+	const byDay = new Map<string, { first: string; kgs: number[] }>();
+	for (const point of [...points].sort((a, b) => a.at.localeCompare(b.at))) {
+		const day = localDay(point.at, zone);
+		const entry = byDay.get(day) ?? { first: point.at, kgs: [] };
+		entry.kgs.push(point.kg);
+		byDay.set(day, entry);
+	}
+	const lines = [fill(CONFIG.weight.listHeader, { days })];
+	for (const entry of byDay.values()) {
+		const day = dayFormat.format(new Date(entry.first)).replaceAll(",", "");
+		lines.push(fill(CONFIG.weight.listLine, { day, kgs: entry.kgs.map(formatKg).join(", ") }));
+	}
+	return lines;
 }
 
 /** The facts a trend reply may use, one line each, in the words config.json gives. */

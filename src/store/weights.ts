@@ -74,3 +74,11 @@ export function supersedeRow(db: DatabaseSync, change: { by: string; rowTask: st
 	}
 	return true;
 }
+
+/** The current weights (not superseded), newest first, at most `limit`: each with its kilograms, its time, and the task of its row. */
+export function recentWeights(db: DatabaseSync, limit: number): Array<{ at: string; kg: number; task: string }> {
+	return db
+		.prepare("SELECT measured_at, kg, task_id FROM weights WHERE superseded_by IS NULL ORDER BY measured_at DESC, id DESC LIMIT ?")
+		.all(limit)
+		.map((row) => ({ at: text(row, "measured_at"), kg: number(row, "kg"), task: text(row, "task_id") }));
+}

@@ -96,3 +96,90 @@ describe("the runner for fixed plans", () => {
 		scratch.remove();
 	});
 });
+
+/** A two-step plan whose first op asks (with `output`), and whose second op records the answer it was given. */
+function askingPlan(first: Record<string, unknown>) {
+	const seen: Array<{ step: string; answer: unknown }> = [];
+	const asker: Op = { name: "t.ask", label: "asking", where: "mac", inputs: {}, outputs: {}, effects: [], run: async () => first };
+	const answerer: Op = {
+		name: "t.answer",
+		label: "answering",
+		where: "mac",
+		inputs: {},
+		outputs: {},
+		effects: [],
+		run: async (context) => {
+			seen.push({ step: context.step, answer: context.answer });
+			return {};
+		},
+	};
+	const catalog = new Map<string, Op>([[asker.name, asker], [answerer.name, answerer]]);
+	const plan = {
+		goal: "ask then answer",
+		inputLabels: {},
+		steps: [
+			{ id: "ask", where: "mac" as const, op: "t.ask", inputs: {} },
+			{ id: "answer", where: "mac" as const, op: "t.answer", inputs: {} },
+		],
+	};
+	return { catalog, plan, seen };
+}
+
+describe("an op that asks a question", () => {
+	const question = { question: "Is 70.0 kg your body weight?", choices: ["Yes", "No"], deadline: AT + 60_000 };
+
+	function setupAsk(first: Record<string, unknown>) {
+		const scratch = testDatabase();
+		createTask(scratch.db, { id: "5", plan: {}, at: new Date(AT).toISOString() });
+		const { catalog, plan, seen } = askingPlan(first);
+		const host = { db: scratch.db, now: () => new Date(AT), effectsFor: () => ({}) as never };
+		const kind = planKind("ask-test", 1, plan, catalog, host);
+		return { scratch, kind, seen };
+	}
+
+	it("moves to the next step with its question, choices and deadline", async () => {
+		const { scratch, kind } = setupAsk({ asked: null, ask: question });
+		expect(await kind.phases.ask?.({ task: 5, input: {} })).toEqual({ move: "ask", to: "answer", ...question });
+		scratch.remove();
+	});
+
+	it("the next op gets the answer the question was given", async () => {
+		const { scratch, kind, seen } = setupAsk({ asked: null, ask: question });
+		await kind.phases.ask?.({ task: 5, input: {} });
+		expect(await kind.phases.answer?.({ task: 5, input: {}, answer: "Yes" })).toEqual({ move: "finish", result: "ask-test" });
+		expect(seen).toEqual([{ step: "answer", answer: "Yes" }]);
+		scratch.remove();
+	});
+
+	it("the next op gets no answer when none came in time", async () => {
+		const { scratch, kind, seen } = setupAsk({ asked: null, ask: question });
+		await kind.phases.answer?.({ task: 5, input: {} });
+		expect(seen).toEqual([{ step: "answer", answer: undefined }]);
+		scratch.remove();
+	});
+
+	it("a saved output asks again, without running its op", async () => {
+		const { scratch, kind } = setupAsk({ asked: null, ask: question });
+		await kind.phases.ask?.({ task: 5, input: {} });
+		expect(await kind.phases.ask?.({ task: 5, input: {} })).toEqual({ move: "ask", to: "answer", ...question });
+		scratch.remove();
+	});
+
+	it("an ask from the last step throws", async () => {
+		const scratch = testDatabase();
+		createTask(scratch.db, { id: "5", plan: {}, at: new Date(AT).toISOString() });
+		const { catalog, plan } = askingPlan({ ask: question });
+		const last = { ...plan, steps: [plan.steps[0] as (typeof plan.steps)[number]] };
+		const kind = planKind("ask-test", 1, last, catalog, { db: scratch.db, now: () => new Date(AT), effectsFor: () => ({}) as never });
+		await expect(kind.phases.ask?.({ task: 5, input: {} })).rejects.toThrow("step ask asks, but it is the last step");
+		scratch.remove();
+	});
+
+	it("a malformed ask throws: a question that is not text, choices that are not text, or a deadline that is not a number", async () => {
+		for (const bad of [{ ...question, question: 7 }, { ...question, choices: [1] }, { ...question, deadline: "soon" }]) {
+			const { scratch, kind } = setupAsk({ ask: bad });
+			await expect(kind.phases.ask?.({ task: 5, input: {} })).rejects.toThrow(/malformed ask/);
+			scratch.remove();
+		}
+	});
+});

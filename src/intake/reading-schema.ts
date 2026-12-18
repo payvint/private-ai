@@ -1,56 +1,68 @@
 /**
- * The output the local model returns when it checks a reading (architecture, section 4). It is given to ollama as the
- * schema of its reply, so the reply always parses; the gateway checks it again against the same schema.
+ * The output the local model returns when it routes a message (architecture, section 4; ADR 35). It is given to ollama as the
+ * schema of its reply, so the reply always parses; the gateway checks it again against the same schema. Code checks the parts
+ * again (intake/route.ts): an "answer" part needs an open question, and a not-sure reading needs its two alternatives.
  */
-import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { arr, bool, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { CONFIG } from "../config.ts";
 
-/** The kinds a message part can have. A fixed list, so code can check what the model returns. */
+/** The workflows code can run. A fixed list: a kind in config that is not here fails at start. */
 export const KINDS = ["weight", "food", "training", "training plan", "question or request", "feedback"] as const;
 export type Kind = (typeof KINDS)[number];
+
+/** A workflow the router can route to: its kind, and the description the router reads (from config). */
+export interface Workflow {
+	kind: Kind;
+	description: string;
+}
+
+/**
+ * Checks the workflows from config: none empty, each kind one that code can run, once, and each with a description. Throws an
+ * Error that names the entry when one is not right, so a bad config fails at start.
+ */
+export function checkWorkflows(list: readonly { kind: string; description: string }[]): Workflow[] {
+	if (list.length === 0) throw new Error("the workflows in config are empty");
+	const seen = new Set<string>();
+	return list.map((entry) => {
+		if (!(KINDS as readonly string[]).includes(entry.kind)) throw new Error(`workflow "${entry.kind}" is not a kind code can run`);
+		if (seen.has(entry.kind)) throw new Error(`workflow "${entry.kind}" is listed twice`);
+		if (entry.description.trim() === "") throw new Error(`workflow "${entry.kind}" has no description`);
+		seen.add(entry.kind);
+		return { kind: entry.kind as Kind, description: entry.description };
+	});
+}
+
+/** The workflows from config, checked. */
+export const WORKFLOWS = checkWorkflows(CONFIG.intake.workflows);
+
+/** The kinds the router may give a part: the configured workflows in config order, and "answer" for a message that answers the open question. */
+export const ROUTE_KINDS: readonly string[] = [...WORKFLOWS.map((workflow) => workflow.kind), "answer"];
+export type RouteKind = Kind | "answer";
 
 export const UNITS = ["kg", "lb"] as const;
 export type Unit = (typeof UNITS)[number];
 
-/** One part of a message, as the model reads it. `fromDraft` says the part is one code read, and the model agrees. */
-export const PART = obj({
-	kind: oneOf(KINDS),
-	text: str(),
-	value: opt(num()),
-	unit: opt(oneOf(UNITS)),
-	fromDraft: bool(),
-});
+/** One part of a message: the words it is copied from, and the workflow it belongs to. The router gives no values or units. */
+export interface Part {
+	kind: RouteKind;
+	text: string;
+}
+
+const PART = obj({ kind: oneOf(ROUTE_KINDS), text: str() });
 
 /**
- * The model's whole reading. `sure` is true when every part is clear. When it is not, `alternatives` holds the two
- * likeliest readings, each with a label that becomes a button, and `parts` is left empty.
+ * The router's whole answer. `sure` is true when every part is clear. When it is not, `alternatives` holds the two likeliest splits,
+ * each with a label that becomes a button, and `parts` is left empty.
  */
-export const READING = obj({
+export const ROUTE = obj({
 	sure: bool(),
 	parts: arr(PART),
-	alternatives: arr(obj({ label: str(), parts: arr(PART) })),
+	alternatives: opt(arr(obj({ label: str(), parts: arr(PART) }))),
 });
 
-/** The verdicts of the body-weight check: the number is the person's own weight, is some other weight, or the check is not sure. */
-export const CHECK_VERDICTS = ["body", "not body", "unsure"] as const;
-export type CheckVerdict = (typeof CHECK_VERDICTS)[number];
-
-/** The model's answer to the body-weight check. */
-export const BODY_CHECK = obj({ verdict: oneOf(CHECK_VERDICTS) });
-
-export interface BodyCheck {
-	verdict: CheckVerdict;
-}
-
-export interface ModelPart {
-	kind: Kind;
-	text: string;
-	value?: number;
-	unit?: Unit;
-	fromDraft: boolean;
-}
-
-export interface ModelReading {
+/** The router's answer as the model gives it, before code checks it. */
+export interface Route {
 	sure: boolean;
-	parts: ModelPart[];
-	alternatives: { label: string; parts: ModelPart[] }[];
+	parts: Part[];
+	alternatives?: { label: string; parts: Part[] }[];
 }

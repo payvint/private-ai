@@ -23,7 +23,31 @@ export interface StepPosition {
 	label: string;
 }
 
-/** Runs one step: its op, unless its outputs are saved already. Then the next step, or the finish after the last. */
+/** A question an op asked, as its output gives it: the move's fields. */
+interface Asked {
+	question: string;
+	choices: string[];
+	deadline: number;
+}
+
+/**
+ * The question in a step's output, from its `ask` field. Undefined when the field is absent or null. Throws on a malformed ask, since
+ * that is a bug in the op: the question must be text, the choices text, and the deadline a number.
+ */
+function askOf(stepId: string, output: Record<string, unknown>): Asked | undefined {
+	const ask = output.ask;
+	if (ask === undefined || ask === null) return undefined;
+	const { question, choices, deadline } = ask as Record<string, unknown>;
+	const malformed = typeof question !== "string" || !Array.isArray(choices) || !choices.every((c) => typeof c === "string") || typeof deadline !== "number";
+	if (malformed) throw new Error(`step ${stepId} gives a malformed ask`);
+	return { question, choices: choices as string[], deadline };
+}
+
+/**
+ * Runs one step: its op, unless its outputs are saved already. The op gets your answer to the question before, when there was one.
+ * A step whose output has an ask moves to the next step with that question, its choices and its deadline. Otherwise it moves to the
+ * next step, or finishes after the last. An ask from the last step throws: there is no step to answer it.
+ */
 async function runStep(
 	host: StepHost,
 	catalog: ReadonlyMap<string, Op>,
@@ -34,12 +58,19 @@ async function runStep(
 ): Promise<Move> {
 	const task = String(context.task);
 	const results = stepOutputs(host.db, task);
-	if (results[step.id] === undefined) {
+	let output = results[step.id];
+	if (output === undefined) {
 		const op = catalog.get(step.op);
 		if (op === undefined) throw new Error(`op ${step.op} is not in the catalog`);
 		const effects = host.effectsFor(context.task, step.id);
-		const output = await op.run({ task: context.task, input: context.input, step: step.id, effects }, resolveInputs(step, context.input, results));
+		const opContext = { task: context.task, input: context.input, step: step.id, effects, ...(context.answer === undefined ? {} : { answer: context.answer }) };
+		output = await op.run(opContext, resolveInputs(step, context.input, results));
 		saveStepOutput(host.db, task, step.id, output, host.now().toISOString());
+	}
+	const asked = askOf(step.id, output);
+	if (asked !== undefined) {
+		if (next === undefined) throw new Error(`step ${step.id} asks, but it is the last step`);
+		return { move: "ask", question: asked.question, deadline: asked.deadline, to: next.id, choices: asked.choices };
 	}
 	return next === undefined ? { move: "finish", result: name } : { move: "next", to: next.id };
 }

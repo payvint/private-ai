@@ -39,6 +39,7 @@ export function productionGateway(db: DatabaseSync, log: AppLog, inLane?: LaneRu
 	const local: LocalClient = ollamaClient({
 		url: paths().ollamaUrl,
 		maxTokens: CONFIG.models.local.maxTokens,
+		contextWindow: CONFIG.models.local.contextWindow,
 		think: reasoningOf(CONFIG.models.local.reasoningEffort),
 	});
 	return {

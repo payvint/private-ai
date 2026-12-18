@@ -12,7 +12,7 @@ import type { AppLog } from "../log/app-log.ts";
 import { answeredAt, anchorOf, claimNote, hasNote, hasOpenQuestion, hasReply, latestNote, type NoteKind, releaseNote } from "../store/notes.ts";
 import { fill } from "./text.ts";
 import { type Due, dueNote, type NoteFacts, type RuleConfig } from "./notes-rules.ts";
-import type { Ports } from "./deps.ts";
+import { type Ports, sendKept } from "./deps.ts";
 
 /** The settings the notes read from config.json, as the rules and the texts need them. */
 export interface NotesConfig extends RuleConfig {
@@ -82,7 +82,7 @@ async function deliver(host: NotesHost, notify: Notify, task: string, kind: Note
 	if (anchor === undefined) return false;
 	const id = claimNote(host.db, { task, kind, body, at: host.now().toISOString() });
 	try {
-		await notify(anchor.chatId, body, anchor.messageId);
+		await sendKept(host.db, host.now, notify, anchor.chatId, body, anchor.messageId);
 		return true;
 	} catch (error) {
 		releaseNote(host.db, id);

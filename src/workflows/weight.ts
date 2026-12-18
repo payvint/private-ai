@@ -8,9 +8,9 @@ import type { Unit } from "../intake/reading-schema.ts";
 import { summarize, type WorkflowDeps } from "./deps.ts";
 import { formatKg } from "./text.ts";
 
-/** A weight in kilograms, from the value and unit the reading gave. */
+/** A weight in kilograms, from the value and unit the reading gave. A pound weight is rounded to one decimal, as the reply shows it. */
 export function kgOf(value: number, unit: Unit): number {
-	return unit === "lb" ? value * CONFIG.weight.kgPerPound : value;
+	return unit === "lb" ? Math.round(value * CONFIG.weight.kgPerPound * 10) / 10 : value;
 }
 
 /** The lines a close leaves in memory: what was stored, and when. */

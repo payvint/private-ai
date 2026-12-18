@@ -7,6 +7,7 @@ import { sweepQuestions } from "../../src/intake/sweep.ts";
 import type { Inbound } from "../../src/intake/take.ts";
 import { questionLog } from "../../src/store/questions.ts";
 import { workflowsOf, type Workflows } from "../../src/workflows/index.ts";
+import type { AppEvent } from "../../src/log/app-log.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
 import { type Reaction, type Sent, fakeChat, fakeClock, gatewayFor, localModel } from "./fakes.ts";
 
@@ -21,6 +22,8 @@ export interface Harness {
 	/** The reactions the bot set on messages, in order. */
 	reactions: Reaction[];
 	calls: LocalChat[];
+	/** The events the workflows wrote to the app log, in order. */
+	logEvents: AppEvent[];
 	workflows: Workflows;
 	runtime: () => Runtime;
 	advance: (ms: number) => Promise<void>;
@@ -33,8 +36,35 @@ export interface Harness {
 	close: () => Promise<void>;
 }
 
-export function part(kind: string, text: string, extra: Record<string, unknown> = {}) {
-	return { kind, text, fromDraft: false, ...extra };
+/** A part of the router's answer, as the model gives it: its workflow and its words. */
+export function part(kind: string, text: string) {
+	return { kind, text };
+}
+
+/** The schema's property names of a local call: the router's call has "sure", the reader's "actions", a reply's "reply". */
+export function shapeOf(chat: LocalChat): string[] {
+	return Object.keys((chat.schema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {});
+}
+
+/**
+ * A local model that answers each call by its schema, not by its wording: the router's answers, the reader's actions and a trend reply,
+ * each from its own queue. Every call is kept in `seen`, so a test can read what the model was given.
+ */
+export function byShape(route: object[], reader: object[], seen: LocalChat[] = []): LocalClient {
+	return async (chat) => {
+		seen.push(chat);
+		const shape = shapeOf(chat);
+		const next = shape.includes("reply") ? { reply: "Here is your trend." } : shape.includes("sure") ? route.shift() : reader.shift();
+		return { text: JSON.stringify(next ?? ""), request: {}, response: {}, tokens: {}, truncated: false };
+	};
+}
+
+/** The reader's answer: its actions, each with the words it is based on. Each action is sure unless the test says it is not. */
+export const actions = (...list: Array<Record<string, unknown>>) => ({ actions: list.map((action) => ({ sure: true, ...action })) });
+
+/** The local calls that are router calls, in order. */
+export function routeCalls(seen: LocalChat[]): LocalChat[] {
+	return seen.filter((chat) => shapeOf(chat).includes("sure"));
 }
 
 /**
@@ -53,8 +83,9 @@ export async function harness(replies: Array<object | string> | LocalClient, zon
 		if (open === undefined) throw new Error("not open in this test");
 		return open;
 	};
+	const log = fakeLog();
 	const workflows = workflowsOf(
-		{ db, log: fakeLog(), now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone },
+		{ db, log, now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone },
 		() => gatewayFor(db, model.local, () => new Date(timer.now())),
 	);
 	const storage = new MemoryStorage();
@@ -68,6 +99,7 @@ export async function harness(replies: Array<object | string> | LocalClient, zon
 		sent: chat.sent,
 		reactions: chat.reactions,
 		calls: model.calls,
+		logEvents: log.events,
 		workflows,
 		runtime: () => runtime(),
 		advance: timer.advance,
