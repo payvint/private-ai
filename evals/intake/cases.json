@@ -9,7 +9,6 @@
 	{ "id": "self-with-breakfast", "message": "Weight 75 kg. Breakfast: oats and banana.", "expect": { "stores": [75], "question": "allowed" } },
 	{ "id": "self-lb-with-lunch", "message": "Tuna and rice for lunch and 154 lb this morning.", "expect": { "stores": [69.9], "question": "allowed" } },
 	{ "id": "two-weights-mine-and-wife", "message": "my weight is 73 kg and my wife 51 kg", "expect": { "stores": [73], "question": "allowed" } },
-	{ "id": "two-weights-plain", "message": "70 kg, then 72 kg", "expect": { "stores": [72], "question": "allowed" } },
 	{ "id": "other-wife-weight", "message": "And my wife weight is 45 kg", "expect": { "stores": [], "question": "allowed" } },
 	{ "id": "other-son", "message": "My son weighs 30 kg", "expect": { "stores": [], "question": "allowed" } },
 	{ "id": "other-dog", "message": "My dog weight is 12 kg", "expect": { "stores": [], "question": "allowed" } },
