@@ -4,7 +4,8 @@
  * weight-reader.ts and weight-answer.ts stay small.
  */
 import { CONFIG } from "../config.ts";
-import { dayWord } from "../core/day.ts";
+import { dayWord, localDay } from "../core/day.ts";
+import { dayText } from "../core/past-day.ts";
 import type { Effects } from "../core/effects.ts";
 import type { Checked } from "../intake/weight-check.ts";
 import type { WorkflowDeps } from "../workflows/deps.ts";
@@ -23,8 +24,9 @@ export function writeAll(deps: WorkflowDeps, effects: Effects, input: ReaderInpu
 	const saved: Saved[] = [];
 	for (const item of checked) {
 		if (item.do === "log") {
-			const kg = effects.storeWeight(item.kg, "kg", input.sentAt);
-			saved.push({ do: "log", kg, day: dayWord(input.sentAt, deps.now(), deps.zone) });
+			const at = item.at ?? input.sentAt;
+			const kg = effects.storeWeight(item.kg, "kg", at);
+			saved.push({ do: "log", kg, day: dayText(localDay(at, deps.zone), localDay(deps.now().toISOString(), deps.zone), CONFIG.time.locale) });
 			continue;
 		}
 		if (item.do !== "change" && item.do !== "remove") continue;
@@ -32,7 +34,7 @@ export function writeAll(deps: WorkflowDeps, effects: Effects, input: ReaderInpu
 		if (row === undefined) continue;
 		const day = dayWord(row.at, deps.now(), deps.zone);
 		if (item.do === "change") {
-			effects.supersedeWeight(row.rowTask, { kg: item.kg, at: row.at });
+			effects.supersedeWeight(row.rowTask, { kg: item.kg, at: item.at ?? row.at });
 			saved.push({ do: "change", kg: formatKg(item.kg), day });
 		} else {
 			effects.supersedeWeight(row.rowTask, undefined);
@@ -62,6 +64,7 @@ export function askTextOf(item: Checked, shown: readonly Shown[], deps: Workflow
 	if (item.kind === "body") return fill(CONFIG.weight.askBodyText, { kg: formatKg(item.kg) });
 	if (item.kind === "unit") return fill(CONFIG.weight.askUnitText, { value: String(item.value) });
 	if (item.kind === "which") return fill(CONFIG.weight.askWhichText, { options: optionsOf(item.kgs) });
+	if (item.kind === "day") return fill(CONFIG.weight.askDayText, { words: item.words, kg: formatKg(item.kg) });
 	const row = shown.find((found) => found.number === item.record);
 	if (row === undefined) return undefined;
 	const day = dayWord(row.at, deps.now(), deps.zone);

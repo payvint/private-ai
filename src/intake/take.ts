@@ -11,6 +11,7 @@ import { kindOfTask } from "../store/tasks.ts";
 import { type Kinds, mark, sendKept, startTask, type WorkflowDeps } from "../workflows/deps.ts";
 import type { TrendInput } from "../workflows/trend.ts";
 import type { ReaderInput } from "../ops/weight-reader.ts";
+import type { FoodInput } from "../ops/food-reader.ts";
 import { bind, type Binding, type BindingFacts } from "./binding.ts";
 import { readingInput } from "./reading-input.ts";
 import type { Bound } from "../workflows/bound.ts";
@@ -73,6 +74,14 @@ async function weight(deps: WorkflowDeps, kind: Kind, message: Inbound, text: st
 	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
 }
 
+/** `/food`, a command, starts the food plan directly, with the words after the command as its message (ticket 16). */
+async function food(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
+	const words = text.replace(/^\s*\/food\b/iu, "").trim();
+	const input: FoodInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command", ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }) };
+	await mark(deps, message, CONFIG.telegram.reactions.reading);
+	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
+}
+
 /** `/trend`, a command, starts the trend workflow directly: the command already says what you want. */
 async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
 	const input: TrendInput = { chatId: message.chatId, messageId: message.messageId, text, bound: { rule: "command", command: "trend" }, sentAt: message.sentAt };
@@ -80,10 +89,11 @@ async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: str
 	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
 }
 
-/** A command starts the workflow it names: `/trend` and `/weight` start theirs; any other command is read as a message with its name. */
+/** A command starts the workflow it names: `/trend`, `/weight` and `/food` start theirs; any other command is read as a message with its name. */
 async function command(deps: WorkflowDeps, kinds: Kinds, message: Inbound, text: string, name: string): Promise<void> {
 	if (name === "trend") return trend(deps, kinds.trend, message, text);
 	if (name === "weight") return weight(deps, kinds.reader, message, text);
+	if (name === "food") return food(deps, kinds.food, message, text);
 	return read(deps, kinds.reading, message, text, { rule: "command", command: name });
 }
 

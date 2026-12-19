@@ -8,6 +8,7 @@
  * - PRIVATE_AI_OUTBOX: the outbox, `~/AI_Work/private-ai-live/outbox` by default (the names are in config.json).
  * - PRIVATE_AI_OLLAMA_URL: where local model calls go, the one local queue on localhost by default.
  * - PRIVATE_AI_TMP: the service's temporary folder, `~/PrivateAI/tmp` by default.
+ * - PRIVATE_AI_NUTRITION: the nutrition database, `~/AI_Work/private-ai-live/nutrition.db` by default.
  * - PRIVATE_AI_CLAUDE_STEPS: the folder of Claude steps' empty working folders, outside your home folder.
  */
 import { homedir } from "node:os";
@@ -40,6 +41,8 @@ export interface Paths {
 	tmp: string;
 	/** The fixed folder that holds each Claude step's empty working folder. It must stay outside your home folder (ADR 29). */
 	claudeSteps: string;
+	/** The USDA nutrition database, in the live folder (ADR 12). */
+	nutrition: string;
 }
 
 export const DEFAULT_OLLAMA_URL = `http://${LOOPBACK}:${CONFIG.network.ollamaPort}`;
@@ -79,5 +82,6 @@ export function paths(env: Env = process.env, home: string = homedir()): Paths {
 		ollamaUrl: httpUrl(env, "PRIVATE_AI_OLLAMA_URL", DEFAULT_OLLAMA_URL),
 		tmp: absolute(env, "PRIVATE_AI_TMP", join(root, CONFIG.folders.tmp)),
 		claudeSteps: absolute(env, "PRIVATE_AI_CLAUDE_STEPS", CONFIG.claudeCode.stepsFolder),
+		nutrition: absolute(env, "PRIVATE_AI_NUTRITION", join(home, CONFIG.folders.aiWork, CONFIG.folders.live, CONFIG.nutrition.file)),
 	};
 }

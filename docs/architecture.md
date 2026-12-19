@@ -242,7 +242,7 @@ Then you start `pai-code` once, to log in if it asks, add the bot token, and pai
       - The reader is one local call with the workflow's context: its recent records with ids, the replied message, the last messages, and code's hints. In "is it possible to buy tuna with 90 kg of weight for my birthday", code finds "90 kg"; the router reads a question, so no reader sees it as a weight.
       - It returns actions from the workflow's short list. For weight: log, change, remove or nothing, each with the words it is based on.
       - **Code checks every action:** the quoted words are yours and hold the value, a changed record is one the reader was shown, the unit and the range are plausible, and a number code reads as not yours ("bench press 120 kg") is asked about. A failed check asks; it never guesses.
-      - A reader asks in a plain reply, such as "Is 120.0 kg your body weight?". Your next message is read with it in view, as a reply or not.
+      - A reader asks with buttons, such as "Is 120.0 kg your body weight?" [Yes] [No] [Comment]. A typed answer that is not one of the choices is a comment: the reader reads your words again with the comment and the question, and doesn't ask a second time.
    - **Why two short calls.** A wrong log is worse than a short wait: it stays in your trends. A reply or a command skips the router.
    - **Corrections are new messages.** "No 72" after "Got it: 70.2 kg today" is read by the weight reader with that weight in view, and changes it. "Also a banana" is the food reader seeing your last meal.
    - Laya can be trained for the router later, from its logged decisions, if the local model is too slow (ADR 34).
@@ -630,6 +630,7 @@ The nightly report starts with the same numbers.
 **Weight**
 
 - The weight reader reads the number and unit, with code's hints and your recent weights in view, and code checks it (section 4). It is stored, and the reply says what was stored. A correction, sent or replied, changes or removes a recent weight.
+- A weight on a past day, such as "yesterday 71.5" or "74 kg on Monday", is stored on that day. The reader copies the words that say when; code works out the date in your time zone, and asks when it can't, or when the day is in the future or too long ago.
 - "How's my weight going?", or `/trend weight`, gets the 7-day average and the change, computed in code. The local model phrases the reply.
 
 **Food, typed**
@@ -637,16 +638,21 @@ The nightly report starts with the same numbers.
 1. The local model reads the items, amounts and cooking state from your text, as JSON, with any food names code already found as hints.
    - ollama enforces the schema, so the output always parses.
    - This matters: the old repo's LFM2.5 produced a usable plan only 3 times in 30.
-2. Each item is matched in the nutrition database by full-text search, with the model choosing among the top 5.
-3. Grams come from the database's portion tables, or a small default table.
-4. The items are summed and stored.
-5. The reply, for example: "This meal: about 650 kcal (600–720), 55 g protein. Today: 1,480 kcal, 112 g protein."
+   - Code checks the reading, as it does for a weight: each quote, food and amount must be in your words ("two eggs" and "1/2 cup" count). An amount the model made up is dropped, and the usual portion is used.
+   - "Also a banana", "the rice was 200 g" or "remove the toast" work on a meal you can see in the reader's context, or on the meal you reply to.
+   - A day in your words ("yesterday I had pasta") logs the meal on that day, as weights do.
+2. Each item is matched in the nutrition database by full-text search. A single match is taken by code; otherwise one model call chooses among the top 5 for all items at once.
+3. Grams come from what you wrote, your own default, the database's portion tables, a usual portion, or a small default table, in that order. Each source has its own range.
+4. When the model isn't sure, a day isn't clear, or some items aren't found, nothing is written yet: a question with Yes, No and [Comment] comes first.
+5. The items are summed and stored. A change stores the meal again and supersedes the old one, as weights do.
+6. The reply, for example: "This meal: about 650 kcal (600–720), 55 g protein. Today: 1,480 kcal, 112 g protein."
    - It lists the grams per item, so you can correct them by replying.
    - Your corrections become your defaults.
 
 **The nutrition database**
 
 - Version 1 is USDA's generic food data, kept on the Mac: Foundation Foods, SR Legacy and FNDDS. That is about 13,000 foods. With only the nutrients we use, it should take tens of MB, not GB; the size gets measured. The 2.9 GB set of branded products is skipped.
+- `npm run nutrition:import` builds it into `~/AI_Work/private-ai-live/nutrition.db`. Its data is public, so it sits where the service and coding sessions can both read it.
 - It stays on the Mac rather than being searched online, since a search on USDA's own service would tell it what you eat.
 - **Your foods** (after milestone 1). A small table of the foods you've logged, each with the USDA item it matched, its values, your usual portion and your corrections.
   - Matching looks there first.

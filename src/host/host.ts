@@ -3,8 +3,9 @@
  * release and opens a copy of the database in a temporary folder, so `npm run deploy` can test a release without touching
  * your data. Its errors print a short line only: the detail goes to the app log, which keeps codes and stack frames.
  */
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG, paths } from "../config.ts";
@@ -13,8 +14,9 @@ import { telegramIntake } from "../channels/telegram/intake.ts";
 import { workflowsOf } from "../workflows/index.ts";
 import { productionGateway } from "../models/wire.ts";
 import { openDatabase } from "../store/database.ts";
+import { openNutrition } from "../ops/nutrition/search.ts";
 import { questionLog } from "../store/questions.ts";
-import { type HostOptions, type RunningHost, startHost, type StopReason } from "./run.ts";
+import { type HostOptions, type Nutrition, type RunningHost, startHost, type StopReason } from "./run.ts";
 import { currentRelease, liveFolder, packageVersion } from "./release.ts";
 
 /** Loads the database and the task file in a temporary folder, and removes it. Throws when either does not open. */
@@ -58,6 +60,25 @@ export function hostOptions(release: string, version: string, home: string = hom
 		intake: (context) => telegramIntake(context, p),
 		// The gateway is built on the first model step, so a host that runs none needs no Claude sign-in.
 		workflows: (host) => workflowsOf(host, () => productionGateway(host.db, host.log, host.inLane, release)),
+		nutrition: nutritionOf(p.nutrition),
+	};
+}
+
+/**
+ * The food list at `file` (ticket 16): opened read-only the first time it is asked, and kept open. Undefined, and nothing opened, while
+ * the file does not exist, so the service starts without it.
+ */
+export function nutritionOf(file: string): Nutrition {
+	let db: DatabaseSync | undefined;
+	return {
+		open: () => {
+			if (db === undefined && existsSync(file)) db = openNutrition(file);
+			return db;
+		},
+		close: () => {
+			db?.close();
+			db = undefined;
+		},
 	};
 }
 

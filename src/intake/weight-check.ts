@@ -8,6 +8,7 @@
 import { numbersIn } from "../workflows/reply.ts";
 import { kgOf as weightKg } from "../workflows/weight.ts";
 import { unitWritten, type WeightUnit } from "./draft.ts";
+import { withDay } from "./weight-day.ts";
 import type { ModelAction } from "./weight-schema.ts";
 
 /** Why an action is none: the model said so, or a check failed. The op writes it in the log: `weight.none.<why>`. */
@@ -22,10 +23,11 @@ export type NoneWhy =
 	| "no_answer"
 	| "answered_no"
 	| "comment"
-	| "out_of_range";
+	| "out_of_range"
+	| "day_not_yours";
 
 /** Why the reader asks you: the unit is unknown, the weight is out of range, a hint reads it as not yours, the model is not sure, or two writes disagree. */
-export type AskWhy = "no_unit" | "out_of_range" | "hint_not_yours" | "model_unsure" | "two_writes";
+export type AskWhy = "no_unit" | "out_of_range" | "hint_not_yours" | "model_unsure" | "two_writes" | "bad_day";
 
 /** What the facts give code: the message and its words, the shown weights (number to kg), the newest weight, the hints, and the plausible range. */
 export interface CheckFacts {
@@ -41,16 +43,21 @@ export interface CheckFacts {
 	hints: readonly { kg: number; candidate: boolean }[];
 	/** The plausible range in kg, from config: [low, high]. */
 	range: readonly [number, number];
+	/** When you sent the message, as an ISO string: a day words name is counted from it. */
+	sentAt: string;
+	/** The zone the day is counted in (undefined = the Mac's zone). */
+	zone: string | undefined;
 }
 
 /** A checked action: a log, a change or a removal to run, a question to ask you, or a none that does nothing. */
 export type Checked =
-	| { do: "log"; kg: number }
-	| { do: "change"; record: number; kg: number }
+	| { do: "log"; kg: number; at?: string }
+	| { do: "change"; record: number; kg: number; at?: string }
 	| { do: "remove"; record: number }
-	| { do: "ask"; kind: "body"; value: number; kg: number; why: AskWhy }
+	| { do: "ask"; kind: "body"; value: number; kg: number; why: AskWhy; at?: string }
 	| { do: "ask"; kind: "unit"; value: number; why: AskWhy }
-	| { do: "ask"; kind: "change"; record: number; kg: number; why: AskWhy }
+	| { do: "ask"; kind: "change"; record: number; kg: number; why: AskWhy; at?: string }
+	| { do: "ask"; kind: "day"; kg: number; words: string; why: AskWhy }
 	| { do: "ask"; kind: "remove"; record: number; why: AskWhy }
 	| { do: "ask"; kind: "which"; kgs: number[]; why: AskWhy }
 	| { do: "none"; why: NoneWhy };
@@ -152,7 +159,7 @@ export function checkAction(action: ModelAction, facts: CheckFacts): Checked {
 	}
 	const weight = weightOf(action, facts);
 	if ("stop" in weight) return weight.stop;
-	return writeOf(action, record, weight);
+	return withDay(writeOf(action, record, weight), action, facts);
 }
 
 /** True for a write: a log, a change or a removal. */

@@ -70,6 +70,12 @@ export type IntakeFactory = (context: IntakeContext) => Promise<Intake>;
 /** Until an intake is built, the host has none. */
 const noIntake: IntakeFactory = async () => ({ pause: () => {}, resume: () => {}, stop: async () => {} });
 
+/** The food list (ticket 16): `open` gives it read-only the first time it is asked, or undefined while there is none; `close` closes it. */
+export interface Nutrition {
+	open: () => DatabaseSync | undefined;
+	close: () => void;
+}
+
 export interface HostOptions {
 	paths: HostPaths;
 	/** The release this host runs, by name. A new `current` makes the host stop. */
@@ -87,6 +93,8 @@ export interface HostOptions {
 	intake?: IntakeFactory;
 	/** Builds the task kinds the runtime runs, before it opens. Defaults to none. */
 	workflows?: (host: WorkflowHost) => Workflows;
+	/** The food list, when the host has one (ticket 16). Closed with the database. */
+	nutrition?: Nutrition;
 }
 
 export type StopReason = "release" | "signal" | "requested";
@@ -142,6 +150,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 		adoptRelease({ database: p.database, tasks: p.tasks, backups: p.backups, adopted: p.adopted, release: options.release, now: options.now(), log });
 		const db = openDatabase(p.database);
 		closers.push(() => db.close());
+		const nutrition = options.nutrition;
+		if (nutrition !== undefined) closers.push(() => nutrition.close());
 		// The notes hear when a queued step starts (set below, once the notes exist).
 		let onStepStarted: (task: string) => void = () => undefined;
 		const lanes = productionLanes(
@@ -162,6 +172,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 				return open;
 			},
 			inLane: (lane, klass, work, nightly, owner) => lanes.run(lane, klass, work, nightly, owner),
+			nutrition: nutrition?.open,
 		});
 		const runtime = await openRuntimeFile(p.tasks, { kinds: [...workflows.kinds], questions: questionLog(db) });
 		open = runtime;

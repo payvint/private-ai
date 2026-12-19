@@ -19,6 +19,7 @@ const kinds: Kinds = {
 	reading: kind("reading"),
 	trend: kind("trend", 2),
 	reader: readerKind,
+	food: kind("food"),
 	amends: { "weight@1": readerKind, "weight@2": readerKind },
 };
 
@@ -140,8 +141,14 @@ describe("taking a message: the binding rules and where each one sends the messa
 		expect(recorder.started[0]).toMatchObject({ kind: "trend", input: { bound: { rule: "command", command: "trend" } } });
 		await take(depsWith(recorder.runtime), kinds, message({ text: "/weight 70", command: "weight", messageId: 12 }));
 		expect(recorder.started[1]).toMatchObject({ kind: "weight", input: { text: "70", message: "70", rule: "command" } });
-		await take(depsWith(recorder.runtime), kinds, message({ text: "/food rice", command: "food", messageId: 13 }));
-		expect(recorder.started[2]).toMatchObject({ kind: "reading", input: { bound: { rule: "command", command: "food" } } });
+		await take(depsWith(recorder.runtime), kinds, message({ text: "/plan rice", command: "plan", messageId: 13 }));
+		expect(recorder.started[2]).toMatchObject({ kind: "reading", input: { bound: { rule: "command", command: "plan" } } });
+	});
+
+	it("/food starts the food plan with the words after the command, as its message", async () => {
+		const recorder = recordingRuntime();
+		await take(depsWith(recorder.runtime), kinds, message({ text: "/food 2 eggs and toast", command: "food", messageId: 13 }));
+		expect(recorder.started[0]).toMatchObject({ kind: "food", input: { text: "2 eggs and toast", message: "2 eggs and toast", rule: "command" } });
 	});
 
 	it("a message sent soon after a weight, with no reply, is read by the router, not bound to the weight by timing", async () => {

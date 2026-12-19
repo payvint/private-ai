@@ -13,6 +13,7 @@ const change: Ask = { do: "ask", kind: "change", record: 2, kg: 72, why: "model_
 const remove: Ask = { do: "ask", kind: "remove", record: 3, why: "model_unsure" };
 const unit: Ask = { do: "ask", kind: "unit", value: 72, why: "no_unit" };
 const which: Ask = { do: "ask", kind: "which", kgs: [70, 72], why: "two_writes" };
+const day: Ask = { do: "ask", kind: "day", kg: 74, words: "tomorrow", why: "bad_day" };
 
 describe("choicesOf", () => {
 	it("a body, change or remove asks yes or no", () => {
@@ -27,6 +28,35 @@ describe("choicesOf", () => {
 
 	it("a which asks each kilogram as the person reads it, then neither", () => {
 		expect(choicesOf(which)).toEqual(["70.0 kg", "72.0 kg", NEITHER]);
+	});
+});
+
+describe("a question about a weight on a past day", () => {
+	it("yes logs or changes the weight at the day's time; no does nothing", () => {
+		const at = "2026-12-14T08:00:00.000Z";
+		expect(answerOf({ ...body, at }, YES, RANGE)).toEqual({ do: "log", kg: 70, at });
+		expect(answerOf({ ...change, at }, YES, RANGE)).toEqual({ do: "change", record: 2, kg: 72, at });
+		expect(answerOf({ ...body, at }, NO, RANGE)).toEqual({ do: "none", why: "answered_no" });
+	});
+
+	it("without a day, yes logs or changes with no time of its own", () => {
+		expect(answerOf(body, YES, RANGE)).toEqual({ do: "log", kg: 70 });
+		expect(answerOf(change, YES, RANGE)).toEqual({ do: "change", record: 2, kg: 72 });
+	});
+});
+
+describe("a day question", () => {
+	it("has yes and no", () => {
+		expect(choicesOf(day)).toEqual([YES, NO]);
+	});
+
+	it("yes logs the kilograms at the message's time, with no day; no is answered no", () => {
+		expect(answerOf(day, YES, RANGE)).toEqual({ do: "log", kg: 74 });
+		expect(answerOf(day, NO, RANGE)).toEqual({ do: "none", why: "answered_no" });
+	});
+
+	it("a typed answer that is no choice is your comment", () => {
+		expect(answerOf(day, "yesterday", RANGE)).toEqual({ do: "none", why: "comment" });
 	});
 });
 
@@ -143,4 +173,21 @@ describe("answerOf: typed answers", () => {
 	it("formatKg is how a which choice is written", () => {
 		expect(choicesOf(which)[0]).toBe(`${formatKg(70)} kg`);
 	});
+
+describe("a body or change question with a time (ticket 53)", () => {
+	it("yes on a body question with no time logs with no time, not an undefined one", () => {
+		expect(answerOf(body, YES, RANGE)).toStrictEqual({ do: "log", kg: 70 });
+	});
+
+	it("yes on a body question with a time logs at that time", () => {
+		const dated = { ...body, at: "2026-12-14T08:00:00.000Z" };
+		expect(answerOf(dated, YES, RANGE)).toStrictEqual({ do: "log", kg: 70, at: "2026-12-14T08:00:00.000Z" });
+	});
+
+	it("yes on a change question with no time changes with no time, and with a time at that time", () => {
+		expect(answerOf(change, YES, RANGE)).toStrictEqual({ do: "change", record: 2, kg: 72 });
+		const dated = { ...change, at: "2026-12-14T08:00:00.000Z" };
+		expect(answerOf(dated, YES, RANGE)).toStrictEqual({ do: "change", record: 2, kg: 72, at: "2026-12-14T08:00:00.000Z" });
+	});
+});
 });

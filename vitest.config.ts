@@ -13,6 +13,7 @@ export default defineConfig({
 			PRIVATE_AI_OUTBOX: join(scratch, "outbox"),
 			PRIVATE_AI_TMP: join(scratch, "tmp"),
 			PRIVATE_AI_CLAUDE_STEPS: join(scratch, "steps"),
+			PRIVATE_AI_NUTRITION: join(scratch, "nutrition.db"),
 			// A closed port: no test can reach a real model.
 			PRIVATE_AI_OLLAMA_URL: "http://127.0.0.1:9",
 			// Importing an entry point runs nothing: tests call its functions themselves.

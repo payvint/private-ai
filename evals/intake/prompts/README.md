@@ -1,6 +1,6 @@
 # Per-model prompt sets (eval only)
 
-Each `<model>.json` replaces the router's and the reader's rules for that model in `scripts/eval-intake.ts --prompts`. The production prompts in `src/` are not changed. Synthetic cases only.
+These are teaching sets. With no flag, `scripts/eval-intake.ts` runs the code's own prompts, so the eval tests what the service runs. `--long` uses a model's `<model>.json` (config `eval.models` → `prompts`), `--small` its `small/<model>.json` (`smallPrompts`), and `--prompts <file>` any file. A set replaces the router's and the weight reader's rules only; the food reader keeps its own. The production prompts in `src/` are not changed. `original.json` is a copy of the code's prompts from before the model operating fixes, kept for comparison. Synthetic cases only.
 
 Cap for these runs: `--max-tokens 2048`, `--temperature 0`. "Tokens" = output plus reasoning tokens of all calls in the case (ollama's eval count).
 

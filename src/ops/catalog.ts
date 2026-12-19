@@ -13,6 +13,11 @@ import { weightsSince } from "../store/weights.ts";
 import { dayWord } from "../core/day.ts";
 import type { Kind } from "../core/runtime/types.ts";
 import { weightReaderOps } from "./weight-reader.ts";
+import { foodReaderOps } from "./food-reader.ts";
+import { matchOp } from "./food-match.ts";
+import { actOp } from "./food-writes.ts";
+import { replyOp } from "./food-reply.ts";
+import { answerOp } from "./food-answer.ts";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -131,8 +136,27 @@ function noReading(): Kind {
 	throw new Error("the reading kind is not built yet");
 }
 
-/** Every op of the catalog, by name. `reading` gives the reading kind, which an amendment that is not a change starts (ticket 43). */
-export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading, reader: () => Kind = noReading): ReadonlyMap<string, Op> {
-	const ops = [weightStore(deps), weightReply(deps), trendCompute(deps), trendReply(deps), ...weightReaderOps(deps, reading, reader)];
+/** The food kind before the workflows are built: a comment on a food question runs only once they are, so this is never called. */
+function noFood(): Kind {
+	throw new Error("the food kind is not built yet");
+}
+
+/**
+ * Every op of the catalog, by name. `reading` gives the reading kind, which an amendment that is not a change starts (ticket 43);
+ * `reader` the weight reader's kind, and `food` the food plan's kind, which a comment on its question starts again (ticket 16).
+ */
+export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading, reader: () => Kind = noReading, food: () => Kind = noFood): ReadonlyMap<string, Op> {
+	const ops = [
+		weightStore(deps),
+		weightReply(deps),
+		trendCompute(deps),
+		trendReply(deps),
+		...weightReaderOps(deps, reading, reader),
+		...foodReaderOps(deps),
+		matchOp(deps),
+		actOp(deps),
+		replyOp(deps, reading),
+		answerOp(deps, food),
+	];
 	return new Map(ops.map((entry) => [entry.name, entry]));
 }

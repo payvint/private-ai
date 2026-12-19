@@ -26,6 +26,8 @@
 		"rollback": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/rollback.ts",
 		"pause": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/control.ts pause",
 		"resume": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/control.ts resume",
+		"nutrition:import": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/nutrition-import.ts",
+		"eval:food-search": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-food-search.ts",
 		"status": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/status.ts",
 		"logs": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/logs.ts",
 		"pair": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/pair.ts",

@@ -16,6 +16,7 @@ import { take } from "../intake/take.ts";
 import { labelOf } from "./deps.ts";
 import { weightPlan } from "../plans/weight.ts";
 import { weightReaderPlan } from "../plans/weight-reader.ts";
+import { foodPlan } from "../plans/food.ts";
 import { trendPlan } from "../plans/trend.ts";
 import type { Kinds, Ports, WorkflowDeps } from "./deps.ts";
 import { effectsFor } from "./effects.ts";
@@ -37,12 +38,14 @@ export interface WorkflowHost {
 	runtime: () => Runtime;
 	/** The zone a local day is counted in. Undefined reads config.json ("" there means the Mac's zone). */
 	zone?: string;
+	/** The food list, opened read-only when the host has it (ticket 16). */
+	nutrition?: () => DatabaseSync | undefined;
 	/** Runs a model step in its lane, so the lanes decide when it starts. Undefined runs it at once (tests). */
 	inLane?: LaneRunner;
 }
 
 /** The fixed plans by the label they run as, such as "weight@2". */
-const PLANS: Readonly<Record<string, Plan>> = { "weight@1": weightPlan, "weight@2": weightReaderPlan, "trend@2": trendPlan };
+const PLANS: Readonly<Record<string, Plan>> = { "weight@1": weightPlan, "weight@2": weightReaderPlan, "trend@2": trendPlan, "food@1": foodPlan };
 
 /**
  * The retired amendment (ticket 43, replaced by weight@2 in ticket 50). A task of it stored before the change would be resumed by name,
@@ -60,10 +63,12 @@ export function workflowsOf(host: WorkflowHost, gateway: () => GatewayOptions): 
 		ports: host.ports,
 		runtime: host.runtime,
 		zone: host.zone ?? configuredZone(),
+		nutrition: host.nutrition,
 	};
 	// The amend ops start a reading, which is built below from the trend and weight kinds: they read it on use.
 	let reading: Kind | undefined;
 	let reader: Kind | undefined;
+	let food: Kind | undefined;
 	const catalog = catalogOf(
 		deps,
 		() => {
@@ -74,16 +79,21 @@ export function workflowsOf(host: WorkflowHost, gateway: () => GatewayOptions): 
 			if (reader === undefined) throw new Error("the reader kind is not built yet");
 			return reader;
 		},
+		() => {
+			if (food === undefined) throw new Error("the food kind is not built yet");
+			return food;
+		},
 	);
 	const steps = { db: deps.db, now: deps.now, effectsFor: (task: number, step: string) => effectsFor(deps, task, step) };
 	const trend = planKind("trend", 2, trendPlan, catalog, steps);
 	const weight = planKind("weight", 1, weightPlan, catalog, steps);
 	reader = planKind("weight", 2, weightReaderPlan, catalog, steps);
-	reading = readingKind(deps, { trend, reader });
-	const amends: Record<string, Kind> = { [labelOf(weight)]: reader, [labelOf(reader)]: reader, "weight-amend@1": reader };
-	const kinds: Kinds = { reading, trend, reader, amends };
+	food = planKind("food", 1, foodPlan, catalog, steps);
+	reading = readingKind(deps, { trend, reader, food });
+	const amends: Record<string, Kind> = { [labelOf(weight)]: reader, [labelOf(reader)]: reader, "weight-amend@1": reader, "food@1": food };
+	const kinds: Kinds = { reading, trend, reader, food, amends };
 	return {
-		kinds: [reading, trend, weight, reader, RETIRED_AMEND],
+		kinds: [reading, trend, weight, reader, food, RETIRED_AMEND],
 		take: (message) => take(deps, kinds, message),
 		stepOf: (task) => {
 			const plan = PLANS[task.kind];

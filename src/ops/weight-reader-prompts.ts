@@ -13,8 +13,9 @@ export const READER_RULES = [
 	"5. sure is true only when you are certain. Set it to false when you are not certain that the weight is the person's own, whether the words give a new weight or fix a listed one, or which listed weight they fix. The assistant then asks the person before anything is saved.",
 	"6. quote is copied word for word from the words to read. Never quote the context, the assistant or code's notes.",
 	"7. Give one log, change or remove. When the words give two weights and you can't tell which one is meant, give both, with sure false.",
-	"8. Return JSON with one field, actions: a list of objects with the fields action (log, change, remove or none), quote, sure, and record, value and unit where the action needs them.",
-	"9. value is the number as the words write it, digits only, such as 70 or 70.2. Never compute, round or add decimals.",
+	"8. day is copied word for word from the words to read when they say when the weight was measured, such as \"yesterday\" or \"on Monday\". Leave day out when they say nothing about when.",
+	"9. Return JSON with one field, actions: a list of objects with the fields action (log, change, remove or none), quote, sure, and record, value, unit and day where the action needs them.",
+	"10. value is the number as the words write it, digits only, such as 70 or 70.2. Never compute, round or add decimals.",
 ].join("\n");
 
 export const READER_GOAL = "Return actions: a list of log, change, remove or none, each with its quote, sure, and record and value where the action needs them.";

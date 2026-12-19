@@ -31,12 +31,24 @@ describe("the reading workflow: the router splits a message, and each part goes 
 		expect(h.decisions("overrule")).toEqual([]);
 	});
 
-	it("a food-only message is not logged: the reply says it is not supported, and nothing is stored", async () => {
+	it("2 eggs and toast routed as food starts a food task with its words, and the router says nothing", async () => {
 		h = await harness([sure(["food", "2 eggs and toast"])]);
+		const start = vi.spyOn(h.runtime(), "start");
 		await h.workflows.take(h.message(11, "2 eggs and toast"));
-		await waitFor(() => h.sent.length === 1);
-		expect(h.sent[0]).toMatchObject({ text: CONFIG.intake.unloggedText.replace("{kind}", "food"), replyTo: 11 });
-		expect(h.db.prepare("SELECT count(*) AS n FROM weights").get()?.n).toBe(0);
+		await waitFor(() => start.mock.calls.some((call) => (call[0] as { name: string }).name === "food"));
+		const food = start.mock.calls.find((call) => (call[0] as { name: string }).name === "food");
+		expect(food?.[1]).toMatchObject({ text: "2 eggs and toast", message: "2 eggs and toast", chatId: 1, messageId: 11, rule: "read" });
+		expect(h.sent.some((sent) => sent.text.includes("not supported"))).toBe(false);
+	});
+
+	it("I had oats for breakfast and weighed 75 kg: food and weight each start their own task", async () => {
+		h = await harness(byShape([sure(["food", "I had oats for breakfast"], ["weight", "weighed 75 kg"])], [actions({ action: "log", value: 75, unit: "kg", quote: "weighed 75 kg" })]));
+		const start = vi.spyOn(h.runtime(), "start");
+		await h.workflows.take(h.message(12, "I had oats for breakfast and weighed 75 kg"));
+		await waitFor(() => start.mock.calls.filter((call) => ["food", "weight"].includes((call[0] as { name: string }).name)).length === 2);
+		const names = start.mock.calls.map((call) => (call[0] as { name: string }).name);
+		expect(names).toEqual(expect.arrayContaining(["food", "weight"]));
+		expect(start.mock.calls.find((call) => (call[0] as { name: string }).name === "food")?.[1]).toMatchObject({ text: "I had oats for breakfast" });
 	});
 
 	it("bench press 120 kg, I weigh 80 kg: the weight reader stores 80, and training gets its line", async () => {

@@ -13,6 +13,7 @@ export const WEIGHT_ACTIONS = obj({
 			record: opt(num()),
 			value: opt(num()),
 			unit: opt(oneOf(["kg", "lb"] as const)),
+			day: opt(str()),
 			quote: str(),
 			sure: bool(),
 		}),
@@ -25,6 +26,8 @@ export interface ModelAction {
 	record?: number;
 	value?: number;
 	unit?: "kg" | "lb";
+	/** The words from your message that say when the weight was measured, copied exactly, such as "yesterday" or "on Monday". Absent means the message's time. */
+	day?: string;
 	quote: string;
 	sure: boolean;
 }

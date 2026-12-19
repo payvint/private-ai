@@ -1,0 +1,7 @@
+fdc_id,data_type,description,food_category_id,publication_date
+1001,foundation_food,"Bananas, raw",9,2025-04-24
+1002,foundation_food,"Bread, banana, ""homestyle""",18,2025-04-24
+1003,sub_sample_food,"Bananas, sub-sample",9,2025-04-24
+1004,foundation_food,"Olive oil, extra",4,2025-04-24
+1005,foundation_food,"Chicken breast, roasted, no skin",5,2025-04-24
+1006,sample_food,"Apple, sample",9,2025-04-24

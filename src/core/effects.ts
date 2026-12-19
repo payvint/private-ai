@@ -4,6 +4,7 @@
  * its number in the step, so a step that runs again after a crash skips the effects it already made.
  */
 import type { Unit } from "../intake/reading-schema.ts";
+import type { MealItem } from "../store/meals.ts";
 import type { Link, Message } from "../workflows/deps.ts";
 import type { Kind, TaskRef } from "./runtime/types.ts";
 
@@ -15,6 +16,15 @@ export interface Effects {
 	 * the weight is removed. The old row is never edited.
 	 */
 	supersedeWeight(rowTask: string, replacement: { kg: number; at: string } | undefined): void;
+	/** Stores the meal you ate for the task, at `at`, with its items (ticket 16). A meal is stored once per task. */
+	storeMeal(at: string, items: MealItem[]): void;
+	/**
+	 * Supersedes the meal of `mealTask` (ticket 16), as supersedeWeight does: a replacement is stored for this task, at the time
+	 * the old meal had; with none, the meal is removed. The old meal is never edited.
+	 */
+	supersedeMeal(mealTask: string, replacement: { at: string; items: MealItem[] } | undefined): void;
+	/** Sets your default grams for a food (ticket 16), from a correction you made. */
+	setFoodDefault(foodId: number, grams: number): void;
 	/** Sends a reply to a message. */
 	reply(message: Message, text: string): Promise<void>;
 	/** Sets a reaction on a message. */

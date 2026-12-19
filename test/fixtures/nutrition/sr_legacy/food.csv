@@ -1,0 +1,5 @@
+fdc_id,data_type,description,food_category_id,publication_date
+2001,sr_legacy_food,"Banana, raw",9,2018-04
+2002,sr_legacy_food,"Rice, white, cooked",20,2018-04
+2003,sr_legacy_food,"Oil, olive, salad or cooking",4,2018-04
+2004,sr_legacy_food,"Cheese, cheddar",1,2018-04

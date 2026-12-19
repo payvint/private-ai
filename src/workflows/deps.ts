@@ -36,6 +36,8 @@ export interface WorkflowDeps {
 	runtime: () => Runtime;
 	/** The zone a local day is counted in (undefined = the Mac's zone). */
 	zone?: string;
+	/** The food list (nutrition.db), opened read-only; undefined when the file is missing (ticket 16). */
+	nutrition?: () => DatabaseSync | undefined;
 }
 
 /** The task kinds the intake starts: the reading (the router), the trend answer, and the weight reader (weight@2). `amends` maps a
@@ -45,6 +47,8 @@ export interface Kinds {
 	reading: Kind;
 	trend: Kind;
 	reader: Kind;
+	/** The food plan, food@1, which `/food` starts (ticket 16). */
+	food: Kind;
 	amends: Readonly<Record<string, Kind>>;
 }
 

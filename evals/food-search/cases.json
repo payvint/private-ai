@@ -1,0 +1,218 @@
+[
+  {
+    "query": "rice",
+    "expect": "^rice, (white|cooked|nfs)|^rice, white"
+  },
+  {
+    "query": "white rice",
+    "expect": "^rice, white"
+  },
+  {
+    "query": "brown rice",
+    "expect": "^rice, brown"
+  },
+  {
+    "query": "rice cooked",
+    "expect": "^rice.*cooked"
+  },
+  {
+    "query": "chicken breast",
+    "expect": "^chicken breast|^chicken, broiler.*breast|^chicken, breast"
+  },
+  {
+    "query": "chicken",
+    "expect": "^chicken, broilers or fryers, breast, meat only, cooked, roasted"
+  },
+  {
+    "query": "egg",
+    "expect": "^eggs?, (whole|grade a, large, egg whole)"
+  },
+  {
+    "query": "eggs",
+    "expect": "^eggs?, (whole|grade a, large, egg whole)"
+  },
+  {
+    "query": "egg boiled",
+    "expect": "^eggs?.*(boiled|hard)"
+  },
+  {
+    "query": "toast",
+    "expect": "^bread.*toast"
+  },
+  {
+    "query": "bread toasted",
+    "expect": "^bread.*toast"
+  },
+  {
+    "query": "white bread",
+    "expect": "^bread, white"
+  },
+  {
+    "query": "bread",
+    "expect": "^bread, white$"
+  },
+  {
+    "query": "banana",
+    "expect": "^bananas?, raw"
+  },
+  {
+    "query": "apple",
+    "expect": "^apples?, raw"
+  },
+  {
+    "query": "oats",
+    "expect": "^oats|^cereals, oats|^oatmeal"
+  },
+  {
+    "query": "oatmeal",
+    "expect": "^oatmeal|^cereals, oats|^oats"
+  },
+  {
+    "query": "milk",
+    "expect": "^milk, (whole|nfs|reduced|lowfat|2%|fluid)"
+  },
+  {
+    "query": "coffee",
+    "expect": "^coffee, (brewed|ns)|^beverages, coffee, brewed"
+  },
+  {
+    "query": "pasta",
+    "expect": "^pasta, (cooked|dry|plain)"
+  },
+  {
+    "query": "spaghetti",
+    "expect": "^spaghetti|^pasta"
+  },
+  {
+    "query": "potato",
+    "expect": "^potato(es)?, (baked|boiled|raw|nfs|flesh)"
+  },
+  {
+    "query": "salmon",
+    "expect": "^(fish, )?salmon"
+  },
+  {
+    "query": "tuna",
+    "expect": "^(fish, )?tuna"
+  },
+  {
+    "query": "yogurt",
+    "expect": "^yogurt, (plain|greek|nfs)"
+  },
+  {
+    "query": "greek yogurt",
+    "expect": "^yogurt, greek"
+  },
+  {
+    "query": "cheese",
+    "expect": "^cheese, (cheddar|nfs)"
+  },
+  {
+    "query": "cheddar",
+    "expect": "^cheese, cheddar"
+  },
+  {
+    "query": "broccoli",
+    "expect": "^broccoli, (raw|cooked)"
+  },
+  {
+    "query": "steak",
+    "expect": "^beef.*steak|^steak"
+  },
+  {
+    "query": "orange",
+    "expect": "^oranges?, raw"
+  },
+  {
+    "query": "avocado",
+    "expect": "^avocados?, raw"
+  },
+  {
+    "query": "peanut butter",
+    "expect": "^peanut butter"
+  },
+  {
+    "query": "olive oil",
+    "expect": "^oil, olive|^olive oil"
+  },
+  {
+    "query": "butter",
+    "expect": "^butter, (salted|without|nfs|stick)|^butter$"
+  },
+  {
+    "query": "honey",
+    "expect": "^honey"
+  },
+  {
+    "query": "tomato",
+    "expect": "^tomato(es)?, (raw|red)"
+  },
+  {
+    "query": "lentils",
+    "expect": "^lentils"
+  },
+  {
+    "query": "beans",
+    "expect": "^beans"
+  },
+  {
+    "query": "tofu",
+    "expect": "^tofu"
+  },
+  {
+    "query": "almonds",
+    "expect": "^(nuts, )?almonds"
+  },
+  {
+    "query": "pizza",
+    "expect": "^pizza"
+  },
+  {
+    "query": "orange juice",
+    "expect": "^orange juice"
+  },
+  {
+    "query": "beer",
+    "expect": "^beer|^alcoholic beverage, beer"
+  },
+  {
+    "query": "wine",
+    "expect": "^wine|^alcoholic beverage, wine"
+  },
+  {
+    "query": "croissant",
+    "expect": "^croissants?"
+  },
+  {
+    "query": "porridge",
+    "expect": "^oatmeal|porridge|^cereals, oats"
+  },
+  {
+    "query": "fries",
+    "expect": "french fr"
+  },
+  {
+    "query": "burger",
+    "expect": "burger"
+  },
+  {
+    "query": "salad",
+    "expect": "^lettuce, salad with assorted vegetables including tomatoes"
+  },
+  {
+    "query": "chicken soup",
+    "expect": "^(soup, )?chicken.*soup|^soup, chicken"
+  },
+  {
+    "query": "sandwich",
+    "expect": "sandwich"
+  },
+  {
+    "query": "ice cream",
+    "expect": "^ice cream"
+  },
+  {
+    "query": "chocolate",
+    "expect": "^chocolate|^candies, .*chocolate"
+  }
+]

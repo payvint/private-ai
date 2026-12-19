@@ -176,6 +176,8 @@ function contextOp(deps: WorkflowDeps): Op {
 				...(newestKg === undefined ? {} : { newestKg }),
 				hints: scored.map((draft) => ({ kg: kgOf(draft.value, draft.unit), candidate: draft.candidate })),
 				range: [plausible[0] ?? 0, plausible[1] ?? 0],
+				sentAt: input.sentAt,
+				zone: deps.zone,
 			};
 			return { needs, facts, shown };
 		},
