@@ -15,6 +15,7 @@ import { lastReading, recordDecision } from "../store/decisions.ts";
 import { type OpenQuestion, openQuestionOf, questionsAsked } from "../store/questions.ts";
 import { historyLines, recentHistory } from "../store/history.ts";
 import type { ReaderInput } from "../ops/weight-reader.ts";
+import type { FoodInput } from "../ops/food-reader.ts";
 import type { TrendInput } from "./trend.ts";
 import type { Bound } from "./bound.ts";
 import { localStep, type Message, type WorkflowDeps } from "./deps.ts";
@@ -36,10 +37,11 @@ interface Pending {
 	readings: Part[][];
 }
 
-/** The kinds a reading starts: the trend answer and the weight reader. */
+/** The kinds a reading starts: the trend answer, the weight reader and the food plan. */
 export interface ReadingKinds {
 	trend: Kind;
 	reader: Kind;
+	food: Kind;
 }
 
 /** What a phase of a reading works with: the workflow, the task, its message, and the effects of this phase (ticket 41). */
@@ -105,6 +107,23 @@ function weightInput(run: Run, part: Part): ReaderInput {
 	};
 }
 
+/**
+ * A food part's input: the words of the part (or the whole message), and the whole message. A comment on the router's question goes
+ * with the words, as it does for a weight (ticket 16, round 2b).
+ */
+function foodInput(run: Run, part: Part): FoodInput {
+	const { input, deps, comment } = run;
+	const words = wordsOf(input.text, part.text);
+	return {
+		chatId: input.chatId,
+		messageId: input.messageId,
+		text: comment === undefined ? words : `${words}\n${comment}`,
+		message: input.text,
+		sentAt: input.sentAt ?? deps.now().toISOString(),
+		rule: comment === undefined ? "read" : "comment",
+	};
+}
+
 /** A trend question's input: its own words, with the message's bound. */
 function trendInput(input: ReadingInput, part: Part): TrendInput {
 	return {
@@ -143,6 +162,10 @@ async function startOrSay(run: Run, part: Part): Promise<string | undefined> {
 	deps.log.write({ level: "info", component: "intake", task: String(task), code: `routed.${part.kind.replaceAll(" ", "_")}` });
 	if (part.kind === "weight") {
 		await effects.startTask(kinds.reader, weightInput(run, part), { message: input, role: "origin", at: input.sentAt });
+		return undefined;
+	}
+	if (part.kind === "food") {
+		await effects.startTask(kinds.food, foodInput(run, part), { message: input, role: "origin", at: input.sentAt });
 		return undefined;
 	}
 	if (part.kind === "answer") return undefined;

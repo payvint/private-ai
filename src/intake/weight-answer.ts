@@ -32,6 +32,7 @@ export function choicesOf(ask: Ask): string[] {
 		case "body":
 		case "change":
 		case "remove":
+		case "day":
 			return [CONFIG.weight.yesLabel, CONFIG.weight.noLabel];
 		case "unit":
 			return [`${ask.value} kg`, `${ask.value} lb`];
@@ -79,8 +80,11 @@ function actionOf(ask: Ask, index: number, range: readonly [number, number]): Ch
 	if (ask.kind === "unit") return unitOf(ask, index, range);
 	if (ask.kind === "which") return whichOf(ask, index);
 	if (index !== YES) return { do: "none", why: "answered_no" };
-	if (ask.kind === "body") return { do: "log", kg: ask.kg };
-	if (ask.kind === "change") return { do: "change", record: ask.record, kg: ask.kg };
+	// A day code could not read is asked about with the kilograms: a yes logs them at the message's time (ticket 53).
+	if (ask.kind === "day") return { do: "log", kg: ask.kg };
+	// A question about a weight on a past day keeps its time, so a yes stores the weight on that day (ticket 53).
+	if (ask.kind === "body") return ask.at === undefined ? { do: "log", kg: ask.kg } : { do: "log", kg: ask.kg, at: ask.at };
+	if (ask.kind === "change") return ask.at === undefined ? { do: "change", record: ask.record, kg: ask.kg } : { do: "change", record: ask.record, kg: ask.kg, at: ask.at };
 	return { do: "remove", record: ask.record };
 }
 

@@ -5,16 +5,20 @@
  * local model, so a run takes several minutes. Each run is written to reports/eval/, with every local model call of the case; the
  * cases are synthetic, so the report holds no personal data.
  *
- *   node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-intake.ts [--repeats 2] [--only id,id] [--think off] [--label name] [--model name] [--max-tokens n] [--temperature t]
+ *   node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-intake.ts [--repeats 2] [--only id,id] [--think off] [--label name] [--model name] [--max-tokens n] [--temperature t] [--small | --long | --prompts file]
  *
- * --model runs another ollama model than models.local.text. A model that cannot take a reasoning setting runs without one. The
+ * --model runs another ollama model than models.local.text. The prompts are the code's own, so the eval tests what the service runs.
+ * For teaching runs, --small uses the model's short set from config (eval.models), --long its long set, and --prompts a file of its own. A model that cannot take a reasoning setting runs without one. The
  * speed of each case comes from ollama's own timings (tokens per second, load time), and the end of the run prints the totals.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG, paths } from "../src/config.ts";
+import { localDay } from "../src/core/day.ts";
 import { type LocalChat, type LocalClient, ollamaClient, reasoningOf } from "../src/models/ollama.ts";
+import { openNutrition } from "../src/ops/nutrition/search.ts";
+import { READER_RULES } from "../src/ops/weight-reader-prompts.ts";
 import { type Harness, harness } from "../test/workflows/harness.ts";
 import { type Case, type Observed, type Step, type TracedCall, judgeOutcome, parseCases, settled, tracing } from "./eval-cases.ts";
 
@@ -100,6 +104,7 @@ interface RunSettings {
 	maxTokens?: number;
 	temperature?: number;
 	prompts?: string;
+	smallPrompts?: string;
 }
 const model = flag("model") ?? CONFIG.models.local.text;
 const entry: RunSettings = (CONFIG.eval.models as Record<string, RunSettings>)[model] ?? {};
@@ -110,12 +115,17 @@ const reasons = await takesReasoning(url, model);
 /** Eval-only overrides: the output limit (num_predict) and a fixed temperature for every local call. */
 const maxTokens = Number(flag("max-tokens") ?? run.maxTokens);
 const temperature = flag("temperature") === undefined ? run.temperature : Number(flag("temperature"));
-/** Eval-only prompt set for one model (evals/intake/prompts/<label>.json): the router's and the reader's rules, when given. */
+/** Eval-only prompt set for teaching one model: the router's and the weight reader's rules, from --small, --long or --prompts. None by default: the code's prompts run. */
 interface PromptSet {
 	router?: string;
 	reader?: string;
 }
-const promptsFile = flag("prompts") ?? (run.prompts === undefined ? undefined : join(root, run.prompts));
+const small = args.includes("--small");
+const long = args.includes("--long");
+if (small && run.smallPrompts === undefined) throw new Error(`No small prompt set for ${model} in config.json (eval.models)`);
+if (long && run.prompts === undefined) throw new Error(`No long prompt set for ${model} in config.json (eval.models)`);
+const promptPath = small ? run.smallPrompts : long ? run.prompts : undefined;
+const promptsFile = flag("prompts") ?? (promptPath === undefined ? undefined : join(root, promptPath));
 const prompts: PromptSet = promptsFile === undefined ? {} : JSON.parse(readFileSync(promptsFile, "utf8"));
 
 /** The chat with the prompt set's rules in place of the workflow's, for the router and the reader. */
@@ -123,7 +133,8 @@ function withPrompts(chat: LocalChat): LocalChat {
 	const items = chat.items.map((item) => {
 		if (item.part !== "rules") return item;
 		if (prompts.router !== undefined && item.text.startsWith("You route one message")) return { ...item, text: prompts.router };
-		if (prompts.reader !== undefined && item.text.startsWith("You read the words")) return { ...item, text: prompts.reader };
+		// Only the weight reader's rules: the food reader's start with the same words, and keep their own (ticket 16).
+		if (prompts.reader !== undefined && item.text === READER_RULES) return { ...item, text: prompts.reader };
 		return item;
 	});
 	return { ...chat, items };
@@ -141,6 +152,8 @@ const local = ollamaClient({
 	think: reasons ? reasoningOf(think) : undefined,
 });
 console.log(`model ${model}: reasoning ${reasons ? think : "not supported, run without it"}`);
+/** The food list (ticket 16), opened once and read-only, when it is installed: without it food cases log nothing. */
+const nutrition = existsSync(paths().nutrition) ? openNutrition(paths().nutrition) : undefined;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -162,6 +175,22 @@ function openQuestionsOf(h: Harness): string[] {
 		.prepare("SELECT question FROM questions WHERE answered_at IS NULL")
 		.all()
 		.map((row) => String(row.question));
+}
+
+/** The current weights with the local day each was measured on (the Mac's zone), in stored order. */
+function storedDaysOf(h: Harness): Array<{ kg: number; day: string }> {
+	return h.db
+		.prepare("SELECT kg, measured_at FROM weights WHERE superseded_by IS NULL ORDER BY id")
+		.all()
+		.map((row) => ({ kg: Number(row.kg), day: localDay(String(row.measured_at), undefined) }));
+}
+
+/** The names of the items of the current meals, in stored order (ticket 16). */
+function storedFoodsOf(h: Harness): string[] {
+	return h.db
+		.prepare("SELECT meal_items.name FROM meal_items JOIN meals ON meals.id = meal_items.meal_id WHERE meals.superseded_by IS NULL ORDER BY meals.id, meal_items.n")
+		.all()
+		.map((row) => String(row.name));
 }
 
 /** Waits until no task can make progress on its own (settled on two polls in a row). False when the limit passes first. */
@@ -192,7 +221,7 @@ async function runCase(c: Case, run: number): Promise<Outcome> {
 		thinking.push(thinkingOf(reply.response));
 		return reply;
 	};
-	const h = await harness(tracing(measured, calls));
+	const h = await harness(tracing(measured, calls), undefined, { nutrition });
 	try {
 		const steps = stepsOf(c);
 		let questionsBeforeLast = 0;
@@ -212,6 +241,9 @@ async function runCase(c: Case, run: number): Promise<Outcome> {
 			stored: storedKgs(h),
 			questions: questionCount(h) - questionsBeforeLast,
 			openQuestions: openQuestionsOf(h),
+			storedDays: storedDaysOf(h),
+			storedFoods: storedFoodsOf(h),
+			sentAt: h.message(0, "").sentAt,
 			replies,
 			readFailed: replies.some((text) => text === CONFIG.intake.readFailedText || text === CONFIG.intake.stillUnsureText),
 			timedOut,

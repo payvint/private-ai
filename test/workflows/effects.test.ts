@@ -6,6 +6,7 @@ import type { WorkflowDeps } from "../../src/workflows/deps.ts";
 import { effectsFor, recordingEffects } from "../../src/workflows/effects.ts";
 import { questionLog } from "../../src/store/questions.ts";
 import { createTask } from "../../src/store/tasks.ts";
+import { foodDefault, mealOf } from "../../src/store/meals.ts";
 import { recordWeight } from "../../src/store/weights.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
 import { fakeChat } from "./fakes.ts";
@@ -175,6 +176,63 @@ describe("superseding a weight through the effects (ticket 43)", () => {
 		const recording = recordingEffects();
 		recording.effects.supersedeWeight("5", undefined);
 		expect(recording.calls).toEqual([{ kind: "supersedeWeight", args: ["5", undefined] }]);
+		scratch.remove();
+	});
+});
+
+describe("the food effects (ticket 16): a meal is stored once, a replay stores nothing, a default is set once", () => {
+	const food = (name: string, grams: number) => ({
+		foodId: 3,
+		name,
+		words: name.toLowerCase(),
+		grams,
+		lowGrams: grams * 0.95,
+		highGrams: grams * 1.05,
+		kcal: grams,
+		protein: 1,
+		fat: 1,
+		carbs: 1,
+	});
+
+	it("storeMeal writes the meal and its record in one go, and a step that runs again stores nothing twice", () => {
+		const { scratch, deps, db } = setup();
+		createTask(db, { id: "5", plan: {}, at: new Date(AT).toISOString() });
+		effectsFor(deps, 5, "store").storeMeal("2026-12-15T12:00:00.000Z", [food("Rice", 150)]);
+		effectsFor(deps, 5, "store").storeMeal("2026-12-15T12:00:00.000Z", [food("Rice", 150)]);
+		expect(count(db, "meals")).toBe(1);
+		expect(count(db, "meal_items")).toBe(1);
+		expect(count(db, "effects")).toBe(1);
+		expect(mealOf(db, "5")?.items.map((row) => row.grams)).toEqual([150]);
+		scratch.remove();
+	});
+
+	it("supersedeMeal replaces the meal of another task once, and a removal supersedes with nothing added", () => {
+		const { scratch, deps, db } = setup();
+		for (const id of ["5", "6", "7"]) createTask(db, { id, plan: {}, at: new Date(AT).toISOString() });
+		effectsFor(deps, 5, "store").storeMeal("2026-12-15T12:00:00.000Z", [food("Rice", 150)]);
+		effectsFor(deps, 6, "fix").supersedeMeal("5", { at: "2026-12-15T12:00:00.000Z", items: [food("Rice", 200)] });
+		effectsFor(deps, 6, "fix").supersedeMeal("5", { at: "2026-12-15T12:00:00.000Z", items: [food("Rice", 200)] });
+		expect(mealOf(db, "5")?.supersededBy).toBe("6");
+		expect(mealOf(db, "6")?.items.map((row) => row.grams)).toEqual([200]);
+		effectsFor(deps, 7, "remove").supersedeMeal("6", undefined);
+		expect(mealOf(db, "6")?.supersededBy).toBe("7");
+		expect(mealOf(db, "7")).toBeUndefined();
+		expect(count(db, "meals")).toBe(2);
+		const recording = recordingEffects();
+		recording.effects.supersedeMeal("5", undefined);
+		recording.effects.storeMeal("2026-12-15T12:00:00.000Z", []);
+		recording.effects.setFoodDefault(3, 120);
+		expect(recording.calls.map((call) => call.kind)).toEqual(["supersedeMeal", "storeMeal", "setFoodDefault"]);
+		scratch.remove();
+	});
+
+	it("setFoodDefault sets the default grams once for the step, and a replay sets nothing", () => {
+		const { scratch, deps, db } = setup();
+		createTask(db, { id: "5", plan: {}, at: new Date(AT).toISOString() });
+		effectsFor(deps, 5, "default").setFoodDefault(3, 120);
+		effectsFor(deps, 5, "default").setFoodDefault(3, 120);
+		expect(foodDefault(db, 3)).toBe(120);
+		expect(count(db, "effects")).toBe(1);
 		scratch.remove();
 	});
 });

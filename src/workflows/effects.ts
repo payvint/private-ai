@@ -6,6 +6,11 @@
 import type { EffectCall, Effects } from "../core/effects.ts";
 import type { TaskRef } from "../core/runtime/types.ts";
 import { findEffect, recordEffect } from "../store/effects.ts";
+import {
+	recordMeal,
+	setFoodDefault as setDefaultRow,
+	supersedeMeal as supersedeMealRow,
+} from "../store/meals.ts";
 import { recordWeight, supersedeRow } from "../store/weights.ts";
 import { transaction } from "../store/transaction.ts";
 import { labelOf, mark, say, startTask, summarize, type WorkflowDeps } from "./deps.ts";
@@ -55,6 +60,31 @@ export function effectsFor(deps: WorkflowDeps, task: TaskRef, step: string): Eff
 				record(key, "supersedeWeight", null);
 			});
 		},
+		storeMeal(at, items) {
+			const key = turn();
+			if (recorded(key, "storeMeal") !== undefined) return;
+			transaction(deps.db, () => {
+				recordMeal(deps.db, { task: id, at, items });
+				record(key, "storeMeal", null);
+			});
+		},
+		supersedeMeal(mealTask, replacement) {
+			const key = turn();
+			if (recorded(key, "supersedeMeal") !== undefined) return;
+			// The row and its record share one transaction, as the stored weight does.
+			transaction(deps.db, () => {
+				supersedeMealRow(deps.db, { by: id, mealTask, ...(replacement === undefined ? {} : { replacement }) });
+				record(key, "supersedeMeal", null);
+			});
+		},
+		setFoodDefault(foodId, grams) {
+			const key = turn();
+			if (recorded(key, "setFoodDefault") !== undefined) return;
+			transaction(deps.db, () => {
+				setDefaultRow(deps.db, { foodId, grams, at: deps.now().toISOString() });
+				record(key, "setFoodDefault", null);
+			});
+		},
 		async reply(message, body) {
 			const key = turn();
 			if (recorded(key, "reply") !== undefined) return;
@@ -95,6 +125,15 @@ export function recordingEffects(): { effects: Effects; calls: EffectCall[] } {
 		},
 		supersedeWeight(rowTask, replacement) {
 			calls.push({ kind: "supersedeWeight", args: [rowTask, replacement] });
+		},
+		storeMeal(at, items) {
+			calls.push({ kind: "storeMeal", args: [at, items] });
+		},
+		supersedeMeal(mealTask, replacement) {
+			calls.push({ kind: "supersedeMeal", args: [mealTask, replacement] });
+		},
+		setFoodDefault(foodId, grams) {
+			calls.push({ kind: "setFoodDefault", args: [foodId, grams] });
 		},
 		async reply(message, text) {
 			calls.push({ kind: "reply", args: [message, text] });

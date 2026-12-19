@@ -5,6 +5,7 @@
  * A case has `message` (one message) or `messages` (a conversation: sent in order). A message with `reply: "previous"` is a reply
  * to the bot's last sent message.
  */
+import { dayOf } from "../src/core/past-day.ts";
 import type { LocalClient, LocalReply } from "../src/models/ollama.ts";
 import { numbersIn } from "../src/workflows/reply.ts";
 
@@ -20,6 +21,16 @@ export interface Expect {
 	 * is a silent miss, and fails.
 	 */
 	stores: number[];
+	/**
+	 * The day words for each kilogram in `stores`, in the same order, copied from the message (such as "Monday"). Each stored weight must
+	 * be on the day those words name, counted from the message's time (ticket 53).
+	 */
+	days?: string[];
+	/**
+	 * Words that must each be in one stored food item's name, case-insensitively, one item per word, in any order (ticket 16, round 2b).
+	 * An item counts for one word only.
+	 */
+	foods?: string[];
 	/** Whether a question may, must, or must not be asked after the last message. */
 	question: "forbidden" | "allowed" | "required";
 	/** Text the last reply must contain. */
@@ -44,6 +55,12 @@ export interface Observed {
 	readFailed: boolean;
 	/** True when the workflow was still running after the wait limit. */
 	timedOut: boolean;
+	/** The current weights with the local day (YYYY-MM-DD) each was measured on, in stored order. */
+	storedDays?: Array<{ kg: number; day: string }>;
+	/** When the case's messages were sent, as an ISO string: the day words are counted from it. */
+	sentAt?: string;
+	/** The names of the items of the current meals, in stored order (ticket 16, round 2b). */
+	storedFoods?: string[];
 }
 
 /** One local model call of a case, in order: its rules, its content, the reply and how long it took. */
@@ -97,9 +114,19 @@ function parseExpect(id: string, value: unknown): Expect {
 	if (!Array.isArray(expect.stores) || !expect.stores.every((kg) => typeof kg === "number")) fail(id, "expect.stores must be a list of numbers");
 	if (!QUESTIONS.includes(expect.question as string)) fail(id, `expect.question must be one of ${QUESTIONS.join(", ")}`);
 	if (expect.replyHas !== undefined && typeof expect.replyHas !== "string") fail(id, "expect.replyHas must be a text");
-	return expect.replyHas === undefined
-		? { stores: expect.stores, question: expect.question as Expect["question"] }
-		: { stores: expect.stores, question: expect.question as Expect["question"], replyHas: expect.replyHas };
+	if (expect.foods !== undefined && (!Array.isArray(expect.foods) || !expect.foods.every((word) => typeof word === "string"))) {
+		fail(id, "expect.foods must be a list of texts");
+	}
+	if (expect.days !== undefined && (!Array.isArray(expect.days) || !expect.days.every((words) => typeof words === "string"))) {
+		fail(id, "expect.days must be a list of texts");
+	}
+	return {
+		stores: expect.stores,
+		question: expect.question as Expect["question"],
+		...(expect.days === undefined ? {} : { days: expect.days }),
+		...(expect.replyHas === undefined ? {} : { replyHas: expect.replyHas }),
+		...(expect.foods === undefined ? {} : { foods: expect.foods }),
+	};
 }
 
 /** Parses the parsed cases.json. Throws, naming the case, when a case is malformed. */
@@ -133,6 +160,33 @@ export function kgDifference(stored: number[], expected: number[]): { missing: n
 	return { missing, extra };
 }
 
+/**
+ * The reason the stored weights are not each on the day its words name (`expect.days`), or undefined when they are. Each expected
+ * kilogram must be stored on the day dayOf gives its words, counted from the time the message was sent.
+ */
+function dayReason(expect: Expect, outcome: Observed): string | undefined {
+	if (expect.days === undefined) return undefined;
+	const stored = outcome.storedDays ?? [];
+	const wrong = expect.stores.flatMap((kg, i) => {
+		const words = expect.days?.[i] ?? "";
+		const day = outcome.sentAt === undefined ? undefined : dayOf(words, outcome.sentAt, undefined);
+		const found = stored.some((row) => Math.abs(row.kg - kg) <= 0.2 && day !== undefined && "day" in day && row.day === day.day);
+		return found ? [] : [`${kg} kg on ${words}`];
+	});
+	return wrong.length === 0 ? undefined : `not stored on its day: ${wrong.join(", ")}`;
+}
+
+/** The words of `expect.foods` that no stored item name holds, each item taken by the first word it holds (one item per word). */
+function foodsMissing(words: readonly string[], items: readonly string[] | undefined): string[] {
+	const left = (items ?? []).map((name) => name.toLowerCase());
+	return words.filter((word) => {
+		const at = left.findIndex((name) => name.includes(word.toLowerCase()));
+		if (at < 0) return true;
+		left.splice(at, 1);
+		return false;
+	});
+}
+
 /** The reasons a case failed. An empty list means it passed. */
 export function judgeOutcome(c: Case, outcome: Observed): string[] {
 	const why: string[] = [];
@@ -143,8 +197,12 @@ export function judgeOutcome(c: Case, outcome: Observed): string[] {
 	const named = (kg: number) => outcome.openQuestions.some((text) => numbersIn(text).some((value) => Math.abs(value - kg) <= 0.2));
 	const unnamed = [...missing, ...extra].filter((kg) => !named(kg));
 	if (unnamed.length > 0 && !storeOrAsk) why.push(`stored ${JSON.stringify(outcome.stored)}, expected ${JSON.stringify(c.expect.stores)}`);
+	const dayWhy = dayReason(c.expect, outcome);
+	if (dayWhy !== undefined) why.push(dayWhy);
 	if (c.expect.question === "forbidden" && asked) why.push("asked a question");
 	if (c.expect.question === "required" && !asked) why.push("no question");
+	const missingFoods = foodsMissing(c.expect.foods ?? [], outcome.storedFoods);
+	if (missingFoods.length > 0) why.push(`no stored food for ${missingFoods.join(", ")}`);
 	if (outcome.readFailed) why.push("read failed");
 	if (outcome.timedOut) why.push("timed out");
 	const last = outcome.replies.at(-1) ?? "";

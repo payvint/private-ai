@@ -1,0 +1,10 @@
+fdc_id,data_type,description,food_category_id,publication_date
+2001,foundation_food,"Egg, whole, raw",1,2025-04-24
+2002,foundation_food,"Bread, white, commercial",18,2025-04-24
+2003,foundation_food,"Bread, toasted, white",18,2025-04-24
+2004,foundation_food,"Rice, white, cooked",20,2025-04-24
+2005,foundation_food,"Chicken breast, roasted",5,2025-04-24
+2006,foundation_food,"Bananas, raw",9,2025-04-24
+2007,foundation_food,"Pasta, cooked",20,2025-04-24
+2008,foundation_food,"Sauce, mystery, homemade",4,2025-04-24
+2009,foundation_food,"Egg, white, raw",1,2025-04-24

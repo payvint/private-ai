@@ -120,6 +120,39 @@ describe("judgeOutcome", () => {
 	});
 });
 
+describe("expect.days: each stored weight on its day", () => {
+	const SENT = "2026-12-15T08:00:00.000Z";
+	const two = (extra: Partial<Observed>) =>
+		observed({ stored: [74, 73], sentAt: SENT, storedDays: [{ kg: 74, day: "2026-12-14" }, { kg: 73, day: "2026-12-15" }], ...extra });
+	const twoDays = (): Case => ({ id: "long-two-days", message: "my weight was 74 kg on Monday and 73 kg on Tuesday", expect: { stores: [74, 73], days: ["Monday", "Tuesday"], question: "allowed" } });
+
+	it("parses days, a list of texts", () => {
+		const [parsed] = parseCases([{ ...twoDays() }]);
+		expect(parsed?.expect).toEqual({ stores: [74, 73], days: ["Monday", "Tuesday"], question: "allowed" });
+	});
+
+	it("refuses days that are not a list of texts", () => {
+		expect(() => parseCases([{ ...twoDays(), expect: { stores: [74], days: "Monday", question: "allowed" } }])).toThrow(/expect.days must be a list of texts/);
+	});
+
+	it("passes when each expected weight is stored on the day its words name", () => {
+		expect(judgeOutcome(twoDays(), two({}))).toEqual([]);
+	});
+
+	it("fails a weight stored on the wrong day, and names it", () => {
+		const wrong = two({ storedDays: [{ kg: 74, day: "2026-12-15" }, { kg: 73, day: "2026-12-15" }] });
+		expect(judgeOutcome(twoDays(), wrong)).toEqual(["not stored on its day: 74 kg on Monday"]);
+	});
+
+	it("fails when the observed days or the sent time are missing", () => {
+		expect(judgeOutcome(twoDays(), observed({ stored: [74, 73] }))).toEqual(["not stored on its day: 74 kg on Monday, 73 kg on Tuesday"]);
+	});
+
+	it("passes a case without days whatever the stored days are", () => {
+		expect(judgeOutcome(caseOf({ stores: [70] }), observed({ stored: [70], storedDays: [{ kg: 70, day: "2001-01-01" }] }))).toEqual([]);
+	});
+});
+
 describe("a weight whose question is still open", () => {
 	const judge = (stores: number[], stored: number[], openQuestions: string[]) =>
 		judgeOutcome({ id: "x", message: "m", expect: { stores, question: "allowed" } }, observed({ stored, openQuestions }));
@@ -195,3 +228,34 @@ describe("tracing", () => {
 	});
 });
 
+
+describe("expect.foods: each word in a stored food item's name (ticket 16, round 2b)", () => {
+	const food = (foods: unknown): Case => ({ id: "food-case", message: "2 eggs and toast", expect: { stores: [], question: "allowed", foods: foods as string[] } });
+	const withItems = (items: string[]): Observed => observed({ storedFoods: items });
+
+	it("parses foods, a list of texts", () => {
+		const [parsed] = parseCases([{ id: "food-case", message: "2 eggs and toast", expect: { stores: [], question: "allowed", foods: ["egg", "bread"] } }]);
+		expect(parsed?.expect.foods).toEqual(["egg", "bread"]);
+	});
+
+	it("refuses foods that are not a list of texts", () => {
+		expect(() => parseCases([{ id: "food-case", message: "x", expect: { stores: [], question: "allowed", foods: "egg" } }])).toThrow(/foods/);
+	});
+
+	it("passes when each word has its own item, in any order and whatever the case of the name", () => {
+		expect(judgeOutcome(food(["egg", "bread"]), withItems(["Bread, white, toasted", "Egg, whole, raw"]))).toEqual([]);
+	});
+
+	it("fails a word that no item has, and names it", () => {
+		const why = judgeOutcome(food(["egg", "bread"]), withItems(["Egg, whole, raw"]));
+		expect(why).toEqual(["no stored food for bread"]);
+	});
+
+	it("counts one item for one word only: two words need two items", () => {
+		expect(judgeOutcome(food(["rice", "rice"]), withItems(["Rice, white, cooked"]))).toEqual(["no stored food for rice"]);
+	});
+
+	it("passes a case without foods whatever the stored foods are", () => {
+		expect(judgeOutcome({ id: "plain", message: "x", expect: { stores: [], question: "allowed" } }, withItems([]))).toEqual([]);
+	});
+});

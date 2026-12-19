@@ -70,9 +70,9 @@ export function routeCalls(seen: LocalChat[]): LocalChat[] {
 /**
  * The workflows on a real runtime over a temporary database, with a recording chat. The local model answers in order from the
  * replies given, or is the given client (the eval runs the real one, scripts/eval-intake.ts). `zone` is the local day's zone
- * (default: the Mac's).
+ * (default: the Mac's). `options.nutrition` is the food list, when a test has one (ticket 16).
  */
-export async function harness(replies: Array<object | string> | LocalClient, zone?: string): Promise<Harness> {
+export async function harness(replies: Array<object | string> | LocalClient, zone?: string, options: { nutrition?: DatabaseSync } = {}): Promise<Harness> {
 	const scratch = testDatabase();
 	const db = scratch.db;
 	const chat = fakeChat();
@@ -85,7 +85,7 @@ export async function harness(replies: Array<object | string> | LocalClient, zon
 	};
 	const log = fakeLog();
 	const workflows = workflowsOf(
-		{ db, log, now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone },
+		{ db, log, now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone, nutrition: () => options.nutrition },
 		() => gatewayFor(db, model.local, () => new Date(timer.now())),
 	);
 	const storage = new MemoryStorage();

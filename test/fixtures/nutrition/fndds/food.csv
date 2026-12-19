@@ -1,0 +1,4 @@
+fdc_id,data_type,description,food_category_id,publication_date
+3001,survey_fndds_food,"Banana bread, homemade",2,2024-10-31
+3002,survey_fndds_food,"Bananas with peel, raw",9,2024-10-31
+3003,survey_fndds_food,"Oatmeal, cooked with water",3,2024-10-31

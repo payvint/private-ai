@@ -227,6 +227,39 @@ CREATE TABLE chat_history (
   PRIMARY KEY (chat_id, message_id)
 ) STRICT;
 `,
+`
+-- The meals you logged (ticket 16). A meal is never edited: a correction stores its replacement, and superseded_by names the task
+-- that replaced it, as weights do. Each item keeps its grams, its range and its nutrients for those grams (NULL when USDA has none).
+CREATE TABLE meals (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL UNIQUE,
+  eaten_at TEXT NOT NULL,
+  superseded_by TEXT
+) STRICT;
+
+CREATE TABLE meal_items (
+  meal_id INTEGER NOT NULL REFERENCES meals (id),
+  n INTEGER NOT NULL,
+  food_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  words TEXT NOT NULL,
+  grams REAL NOT NULL CHECK (grams > 0),
+  low_grams REAL NOT NULL,
+  high_grams REAL NOT NULL,
+  kcal REAL,
+  protein REAL,
+  fat REAL,
+  carbs REAL,
+  PRIMARY KEY (meal_id, n)
+) STRICT;
+
+-- Your default grams for a food, from your corrections (ticket 16). One row per food.
+CREATE TABLE food_defaults (
+  food_id INTEGER PRIMARY KEY,
+  grams REAL NOT NULL CHECK (grams > 0),
+  set_at TEXT NOT NULL
+) STRICT;
+`,
 ];
 
 /**

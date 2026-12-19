@@ -450,7 +450,7 @@ describe("the chain of a weight, and the kinds the intake starts", () => {
 	it("the workflows start the reader as weight@2, step it by its plan, and keep the retired amendment as a stub that ends", async () => {
 		const h = await harness([]);
 		const kinds = h.workflows.kinds;
-		expect(kinds.map((kind) => `${kind.name}@${kind.version}`)).toEqual(["reading@1", "trend@2", "weight@1", "weight@2", "weight-amend@1"]);
+		expect(kinds.map((kind) => `${kind.name}@${kind.version}`)).toEqual(["reading@1", "trend@2", "weight@1", "weight@2", "food@1", "weight-amend@1"]);
 		expect(h.workflows.stepOf?.({ kind: "weight@2", step: "check" } as never)).toEqual({ n: 3, total: 6, label: "checking your weights" });
 		expect(h.workflows.stepOf?.({ kind: "reading@1", step: "read" } as never)).toBeUndefined();
 		const retired = kinds.find((kind) => kind.name === "weight-amend");
@@ -515,5 +515,36 @@ describe("the reader's context has a hints block only when code drafted a weight
 
 	it("a message with a weight drafted, such as 70 kg, has the hints block", async () => {
 		expect(await needsOf("70 kg")).toContain(HINTS_HEADER);
+	});
+});
+
+describe("weights on past days (ticket 53)", () => {
+	let h: Harness;
+
+	afterEach(async () => {
+		if (h === undefined) return;
+		await h.runtime().close();
+		h.db.close();
+	});
+
+	it("my weight was 74 kg on Monday and 73 kg on Tuesday, sent on Wednesday, stores each on its own day and names the day in each reply", async () => {
+		const DAY = 24 * 60 * MINUTE;
+		h = await harness(
+			[
+				{ sure: true, parts: [part("weight", "74 kg on Monday"), part("weight", "73 kg on Tuesday")], alternatives: [] },
+				actions({ action: "log", value: 74, unit: "kg", quote: "74 kg", day: "Monday" }),
+				actions({ action: "log", value: 73, unit: "kg", quote: "73 kg", day: "Tuesday" }),
+			],
+			"UTC",
+		);
+		h.advance(DAY);
+		await h.workflows.take(h.message(10, "my weight was 74 kg on Monday and 73 kg on Tuesday"));
+		await waitFor(() => h.sent.length === 2);
+		expect(h.sent.map((sent) => sent.text).sort()).toEqual(["Got it: 73.0 kg yesterday", "Got it: 74.0 kg on Monday"]);
+		const stored = h.db.prepare("SELECT kg, measured_at FROM weights WHERE superseded_by IS NULL ORDER BY measured_at").all();
+		expect(stored.map((row) => [Number(row.kg), String(row.measured_at)])).toEqual([
+			[74, "2026-12-14T08:00:00.000Z"],
+			[73, "2026-12-15T08:00:00.000Z"],
+		]);
 	});
 });

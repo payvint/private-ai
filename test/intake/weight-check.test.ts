@@ -11,6 +11,8 @@ function facts(over: Partial<CheckFacts> = {}): CheckFacts {
 		newestKg: 70.2,
 		hints: [],
 		range: [20, 300],
+		sentAt: "2026-12-15T12:00:00.000Z",
+		zone: undefined,
 		...over,
 	};
 }
