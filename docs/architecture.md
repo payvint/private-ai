@@ -651,8 +651,13 @@ The nightly report starts with the same numbers.
 
 **The nutrition database**
 
-- Version 1 is USDA's generic food data, kept on the Mac: Foundation Foods, SR Legacy and FNDDS. That is about 13,000 foods. With only the nutrients we use, it should take tens of MB, not GB; the size gets measured. The 2.9 GB set of branded products is skipped.
-- `npm run nutrition:import` builds it into `~/AI_Work/private-ai-live/nutrition.db`. Its data is public, so it sits where the service and coding sessions can both read it.
+- Version 1 is USDA's generic food data, kept on the Mac: Foundation Foods, SR Legacy and FNDDS. Measured on 2026-12-19: 13,723 foods and 36,681 portions in 3.5 MB. The 2.9 GB set of branded products is skipped.
+- `npm run nutrition:import` builds it into `~/AI_Work/private-ai-live/nutrition.db`. Its data is public, so it sits where the service and coding sessions can both read it. FNDDS gives its nutrients by USDA's old numbers (208 for energy), which the import maps to the ids the others use.
+- **Search** is code, not a model:
+  - Full-text search finds up to 300 candidates. Code ranks them: foods with no calories last, then names that have every word you wrote, then a plain food before a brand, then names that start with your words, then names with the fewest other words. So "rice" gives "Rice, cooked, NFS", not rice cakes.
+  - A few synonyms in config fill gaps in USDA's names: "toast" is white bread, toasted; "porridge" is oatmeal.
+  - A word on its own means its usual food, named in config: "chicken" is a roasted chicken breast, "salad" is lettuce with vegetables and tomatoes, "bread" is a slice of white bread. Anything more you write, such as "rye bread", searches as usual.
+  - `npm run eval:food-search` checks 54 everyday foods against the real file: the plain food is first for all 54 (2026-12-19). Vectors were considered and left out: they need an embedding model, and the misses left were vague words that they can't settle either.
 - It stays on the Mac rather than being searched online, since a search on USDA's own service would tell it what you eat.
 - **Your foods** (after milestone 1). A small table of the foods you've logged, each with the USDA item it matched, its values, your usual portion and your corrections.
   - Matching looks there first.
