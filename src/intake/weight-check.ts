@@ -108,7 +108,9 @@ function kilogramsOf(value: number, action: ModelAction, facts: CheckFacts): { k
 
 /** Checks a log or a change: its value must be a number above zero, written in your words. Then the kilograms are checked. */
 function weightOf(action: ModelAction, facts: CheckFacts): { kg: number; value: number } | { stop: Checked } {
-	const value = action.value;
+	// A value the model wrote with float noise (70.00000000000001) is the number in the words: 6 decimals is enough.
+	const written = action.value === undefined ? undefined : Number(action.value.toFixed(6));
+	const value = written;
 	if (value === undefined || !(value > 0)) return { stop: { do: "none", why: "no_value" } };
 	// A number you never wrote is never asked about: asking would put words in your mouth.
 	if (!quoteIsYoursNow(action.quote, facts)) return { stop: { do: "none", why: "not_yours" } };

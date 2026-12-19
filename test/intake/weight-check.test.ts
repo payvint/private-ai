@@ -23,6 +23,11 @@ describe("a log of a weight", () => {
 		expect(checkAction(act({ action: "log", value: 156, quote: "156 lb" }), facts({ words: ["156 lb"].join(" ") }))).toEqual({ do: "log", kg: 70.8 });
 	});
 
+	it("takes a value with float noise (70.00000000000001) as the number the quote writes", () => {
+		expect(checkAction(act({ action: "log", value: 70.2 + 1e-14, quote: "my weight is 70.2 kg" }), facts())).toEqual({ do: "log", kg: 70.2 });
+		expect(checkAction(act({ action: "log", value: 70.00000000000001, quote: "70 kg" }), facts({ words: "70 kg" }))).toEqual({ do: "log", kg: 70 });
+	});
+
 	it("matches the quote to your words, ignoring case and extra spaces", () => {
 		expect(checkAction(act({ action: "log", value: 70.2, quote: "  MY   weight is 70.2 kg " }), facts())).toEqual({ do: "log", kg: 70.2 });
 	});

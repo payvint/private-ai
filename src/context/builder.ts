@@ -80,9 +80,9 @@ export function itemOf(name: string, label: Label, text: string): Item {
 
 /** The brief: the message, and on resume the question and its answer, read back from the task's record. */
 function briefText(input: BuildInput): string {
-	if (input.question === undefined || input.moment !== "resume") return input.message;
+	if (input.question === undefined || input.moment !== "resume") return `Input:\n${input.message}`;
 	const answer = input.question.answer === undefined ? "No answer came in time." : `Your answer: ${input.question.answer}`;
-	return `${input.message}\n\nQuestion asked: ${input.question.text}\n${answer}`;
+	return `Input:\n${input.message}\n\nQuestion asked: ${input.question.text}\n${answer}`;
 }
 
 interface Part {
