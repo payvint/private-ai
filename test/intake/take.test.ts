@@ -20,6 +20,9 @@ const kinds: Kinds = {
 	trend: kind("trend", 2),
 	reader: readerKind,
 	food: kind("food"),
+	training: kind("training"),
+	goal: kind("goal"),
+	fields: kind("fields"),
 	amends: { "weight@1": readerKind, "weight@2": readerKind },
 };
 
@@ -149,6 +152,14 @@ describe("taking a message: the binding rules and where each one sends the messa
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "/food 2 eggs and toast", command: "food", messageId: 13 }));
 		expect(recorder.started[0]).toMatchObject({ kind: "food", input: { text: "2 eggs and toast", message: "2 eggs and toast", rule: "command" } });
+	});
+
+	it("/profile starts the goal plan with the words after the command and after goal, as its message", async () => {
+		const recorder = recordingRuntime();
+		await take(depsWith(recorder.runtime), kinds, message({ text: "/profile goal half marathon in 1:45", command: "profile", messageId: 13 }));
+		expect(recorder.started[0]).toMatchObject({ kind: "goal", input: { text: "half marathon in 1:45", message: "half marathon in 1:45", rule: "command" } });
+		await take(depsWith(recorder.runtime), kinds, message({ text: "/profile", command: "profile", messageId: 14 }));
+		expect(recorder.started[1]).toMatchObject({ kind: "goal", input: { text: "", rule: "command" } });
 	});
 
 	it("a message sent soon after a weight, with no reply, is read by the router, not bound to the weight by timing", async () => {

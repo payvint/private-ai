@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "../../src/config.ts";
-import { dayOf, dayText, instantAt } from "../../src/core/past-day.ts";
+import { dayOf, dayText, dayWordsOf, futureDayOf, instantAt } from "../../src/core/past-day.ts";
 
 /** A Wednesday, 08:00 in UTC: the message's day is 2026-12-16 in every zone used here. */
 const WED = "2026-12-16T08:00:00.000Z";
@@ -183,4 +183,67 @@ describe("dayText: a day after today", () => {
 		expect(dayText("2026-12-17", "2026-12-16", "en-GB")).toBe("on 17 Dec");
 	});
 });
+});
+
+describe("futureDayOf: the day of a goal, a day ahead of the message's day (ticket 18)", () => {
+	it("a date with no year is this year's when that is ahead, and next year's when this year's is past", () => {
+		expect(futureDayOf("20 dec", WED, "UTC")).toEqual({ day: "2026-12-20" });
+		expect(futureDayOf("dec 20", WED, "UTC")).toEqual({ day: "2026-12-20" });
+		expect(futureDayOf("12 April", WED, "UTC")).toEqual({ day: "2027-04-12" });
+		expect(futureDayOf("15 dec", WED, "UTC")).toEqual({ day: "2027-12-15" });
+	});
+
+	it("a date with a year is that day", () => {
+		expect(futureDayOf("12 april 2027", WED, "UTC")).toEqual({ day: "2027-04-12" });
+		expect(futureDayOf("15 dec 2028", WED, "UTC")).toEqual({ day: "2028-12-15" });
+	});
+
+	it("a weekday is the next one, a week on when it is the message's own weekday", () => {
+		expect(futureDayOf("monday", WED, "UTC")).toEqual({ day: "2026-12-21" });
+		expect(futureDayOf("wednesday", WED, "UTC")).toEqual({ day: "2026-12-23" });
+	});
+
+	it("today, yesterday and any day before the message's day are past", () => {
+		expect(futureDayOf("today", WED, "UTC")).toEqual({ why: "past" });
+		expect(futureDayOf("16 dec", WED, "UTC")).toEqual({ why: "past" });
+		expect(futureDayOf("yesterday", WED, "UTC")).toEqual({ why: "past" });
+		expect(futureDayOf("14 dec 2026", WED, "UTC")).toEqual({ why: "past" });
+	});
+
+	it("more than 730 days ahead is too far, and 730 days is in", () => {
+		expect(futureDayOf("16 dec 2028", WED, "UTC")).toEqual({ why: "too_far" });
+		expect(futureDayOf("12 April 2030", WED, "UTC")).toEqual({ why: "too_far" });
+	});
+
+	it("words that name no day, or a day that does not exist, are unreadable", () => {
+		expect(futureDayOf("a while", WED, "UTC")).toEqual({ why: "unreadable" });
+		expect(futureDayOf("31 feb", WED, "UTC")).toEqual({ why: "unreadable" });
+	});
+});
+
+describe("futureDayOf: the spaces and the month words", () => {
+	it("two spaces between the parts are still the same date, and a month word code does not know is unreadable", () => {
+		expect(futureDayOf("20  dec", WED, "UTC")).toEqual({ day: "2026-12-20" });
+		expect(futureDayOf("dec  20", WED, "UTC")).toEqual({ day: "2026-12-20" });
+		expect(futureDayOf("12 april  2027", WED, "UTC")).toEqual({ day: "2027-04-12" });
+		expect(futureDayOf("14 foo", WED, "UTC")).toEqual({ why: "unreadable" });
+	});
+});
+
+describe("the day words without the punctuation at their ends (ticket 17, eval part 3)", () => {
+	it("yesterday, with a trailing comma is yesterday", () => {
+		expect(dayWordsOf("yesterday,")).toBe("yesterday");
+	});
+
+	it("spaces and full stops at the ends are taken off, and the inside is kept", () => {
+		expect(dayWordsOf("  on Monday. ")).toBe("on Monday");
+		expect(dayWordsOf("(yesterday)!")).toBe("yesterday");
+		expect(dayWordsOf("14.12")).toBe("14.12");
+		expect(dayWordsOf("14.12.")).toBe("14.12");
+	});
+
+	it("words with no punctuation at the ends are unchanged", () => {
+		expect(dayWordsOf("yesterday")).toBe("yesterday");
+		expect(dayWordsOf("")).toBe("");
+	});
 });

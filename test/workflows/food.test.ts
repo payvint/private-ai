@@ -43,7 +43,7 @@ describe("/food logs a meal from the food list", () => {
 		await food("2 eggs and toast", 10);
 		expect(last().split("\n")).toEqual([
 			"This meal: about 200 kcal (160–240), 14 g protein.",
-			"- 2 eggs: 88 g (Egg, whole, raw)",
+			"- egg: 88 g (Egg, whole, raw)",
 			"- toast: 28 g (Bread, toasted, white)",
 			"Today: 200 kcal, 14 g protein.",
 		]);
@@ -81,13 +81,31 @@ describe("/food logs a meal from the food list", () => {
 		await food("2 eggs and toast", 10);
 		const match = h.calls.find((call) => JSON.stringify(call.schema).includes('"choices"'));
 		const message = (match?.items ?? []).filter((item) => item.text.startsWith("Input:")).map((item) => item.text).join("\n");
-		expect(message).toContain("2 eggs and toast");
+		expect(message).toContain("egg");
 		// Two items can share one quote, so an item's line names its food outside the quoted words too.
 		const itemLine = message.split("\n").find((line) => line.startsWith("Item 1")) ?? "";
 		expect(itemLine.replace(/"[^"]*"/gu, "")).toContain("egg");
 		const candidates = searchFoods(list.db, "egg").map((food) => food.name);
 		expect(candidates.length).toBeGreaterThan(1);
 		for (const name of candidates) expect(message).toContain(name);
+	});
+
+	it("the match call sees the item's quote, and the stored item is labelled by its food", async () => {
+		list = foodList();
+		h = await harness(
+			[
+				actions({ action: "log", food: "eggs", amount: 2, unit: "piece", quote: "2 eggs for breakfast" }),
+				choose({ item: 1, choice: 1 }),
+			],
+			"UTC",
+			{ nutrition: list.db },
+		);
+		await food("2 eggs for breakfast", 10);
+		const match = h.calls.find((call) => JSON.stringify(call.schema).includes('"choices"'));
+		const message = (match?.items ?? []).filter((item) => item.text.startsWith("Input:")).map((item) => item.text).join("\n");
+		expect(message).toContain('from "2 eggs for breakfast"');
+		const words = h.db.prepare("SELECT words FROM meal_items").all().map((row) => row.words);
+		expect(words).toEqual(["eggs"]);
 	});
 
 	it("written grams are exact, and the range of a written amount is 5 %", async () => {
@@ -103,8 +121,8 @@ describe("/food logs a meal from the food list", () => {
 			{ nutrition: list.db },
 		);
 		await food("rice 150 g, chicken 120 g", 10);
-		expect(last()).toContain("- rice 150 g: 150 g (Rice, white, cooked)");
-		expect(last()).toContain("- chicken 120 g: 120 g (Chicken breast, roasted)");
+		expect(last()).toContain("- rice: 150 g (Rice, white, cooked)");
+		expect(last()).toContain("- chicken: 120 g (Chicken breast, roasted)");
 		const items = h.db.prepare("SELECT grams, low_grams, high_grams FROM meal_items ORDER BY n").all();
 		expect(items.map((row) => [Number(row.grams), Number(row.low_grams), Number(row.high_grams)])).toEqual([
 			[150, 142.5, 157.5],

@@ -27,7 +27,7 @@ const SHOWN: Record<number, FullMeal> = {
 };
 
 /** A checked log of a food, sure and on the message's own day. */
-const log = (over: Partial<Extract<FoodChecked, { do: "log" }>>): FoodChecked => ({ do: "log", food: "egg", words: "2 eggs", unsure: false, badDay: false, ...over }) as FoodChecked;
+const log = (over: Partial<Extract<FoodChecked, { do: "log" }>>): FoodChecked => ({ do: "log", food: "egg", quote: "2 eggs", words: "2 eggs", unsure: false, badDay: false, ...over }) as FoodChecked;
 
 /** Builds the writes for the checked actions, with the matches by index. Foods are looked up in the three test foods. */
 function build(checked: FoodChecked[], matches: Match[] = [], shown = SHOWN) {
@@ -97,7 +97,7 @@ describe("a log makes one meal, from the foods found", () => {
 
 describe("an add, a change or a removal edits one meal", () => {
 	it("an add keeps the old items and adds the new one, with the meal's time", () => {
-		const result = build([{ do: "add", meal: 1, food: "rice", words: "rice", unsure: false }], [RICE]);
+		const result = build([{ do: "add", meal: 1, food: "rice", quote: "rice", words: "rice", unsure: false }], [RICE]);
 		const [write] = result.writes;
 		expect(write).toMatchObject({ do: "edit", kind: "updated", mealTask: "t-1", at: MEAL_AT });
 		const items = write?.do === "edit" ? write.items ?? [] : [];
@@ -150,11 +150,11 @@ describe("an add, a change or a removal edits one meal", () => {
 	});
 
 	it("a log beside an add keeps the log only, and an edit of another meal is dropped", () => {
-		const result = build([log({ amount: 2, words: "2 eggs" }), { do: "add", meal: 1, food: "rice", words: "rice", unsure: false }], [EGG, RICE]);
+		const result = build([log({ amount: 2, words: "2 eggs" }), { do: "add", meal: 1, food: "rice", quote: "rice", words: "rice", unsure: false }], [EGG, RICE]);
 		expect(result.writes).toHaveLength(1);
 		expect(result.writes[0]).toMatchObject({ do: "log" });
 		const other = build([
-			{ do: "add", meal: 1, food: "rice", words: "rice", unsure: false },
+			{ do: "add", meal: 1, food: "rice", quote: "rice", words: "rice", unsure: false },
 			{ do: "change", meal: 2, item: 1, amount: 200, unit: "g", words: "200 g", unsure: false },
 		], [RICE]);
 		expect(other.writes[0]?.do === "edit" ? other.writes[0].changed.map((item) => item.foodId) : []).toEqual([2004]);
@@ -162,6 +162,6 @@ describe("an add, a change or a removal edits one meal", () => {
 
 	it("an edit that changes nothing writes nothing", () => {
 		expect(build([{ do: "change", meal: 1, item: 9, amount: 200, unit: "g", words: "200 g", unsure: false }]).writes).toEqual([]);
-		expect(build([{ do: "add", meal: 1, food: "rice", words: "rice", unsure: false }], [{ notFound: true }]).writes).toEqual([]);
+		expect(build([{ do: "add", meal: 1, food: "rice", quote: "rice", words: "rice", unsure: false }], [{ notFound: true }]).writes).toEqual([]);
 	});
 });

@@ -30,12 +30,13 @@ function foundOf(food: Food): FoundFood {
 	return { foodId: food.id, name: food.name, per100g: food.per100g, portions: food.portions };
 }
 
-/** An item that needs the model to choose: its number (index + 1), its food, its state, its words and the candidates. */
+/** An item that needs the model to choose: its number (index + 1), its food, its state, its quote and the candidates. */
 interface Ambiguous {
 	index: number;
 	food: string;
 	state?: string;
-	words: string;
+	/** The model's quote from the words: what the person wrote for this item. */
+	quote: string;
 	candidates: Food[];
 }
 
@@ -44,7 +45,7 @@ function choicesText(items: readonly Ambiguous[]): string {
 	return items
 		.map((item) => {
 			const food = item.state === undefined || item.state === "" ? item.food : `${item.food} (${item.state})`;
-			return [`Item ${item.index + 1}: ${food}, from "${item.words}"`, ...item.candidates.map((candidate, at) => `  ${at + 1}. ${candidate.name}`)].join("\n");
+			return [`Item ${item.index + 1}: ${food}, from "${item.quote}"`, ...item.candidates.map((candidate, at) => `  ${at + 1}. ${candidate.name}`)].join("\n");
 		})
 		.join("\n\n");
 }
@@ -82,7 +83,7 @@ export async function matchWith(
 		const [only] = candidates;
 		if (only === undefined) matches[index] = { notFound: true };
 		else if (candidates.length === 1) matches[index] = foundOf(only);
-		else ambiguous.push({ index, food: item.food, ...(item.state === undefined ? {} : { state: item.state }), words: item.words, candidates });
+		else ambiguous.push({ index, food: item.food, ...(item.state === undefined ? {} : { state: item.state }), quote: item.quote, candidates });
 	});
 	if (ambiguous.length === 0) return matches;
 	const model = await choose(ambiguous);

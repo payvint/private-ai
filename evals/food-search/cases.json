@@ -214,5 +214,21 @@
   {
     "query": "chocolate",
     "expect": "^chocolate|^candies, .*chocolate"
+  },
+  {
+    "query": "oats on milk",
+    "expect": "made with milk"
+  },
+  {
+    "query": "porridge on water",
+    "expect": "made with water"
+  },
+  {
+    "query": "oats on almond milk",
+    "expect": "non-dairy milk"
+  },
+  {
+    "query": "oat milk",
+    "expect": "^oat milk"
   }
 ]

@@ -12,6 +12,9 @@ import { type Kinds, mark, sendKept, startTask, type WorkflowDeps } from "../wor
 import type { TrendInput } from "../workflows/trend.ts";
 import type { ReaderInput } from "../ops/weight-reader.ts";
 import type { FoodInput } from "../ops/food-reader.ts";
+import type { TrainingInput } from "../ops/training-context.ts";
+import type { GoalInput } from "../ops/goal-reader.ts";
+import type { FieldsInput } from "./fields-set.ts";
 import { bind, type Binding, type BindingFacts } from "./binding.ts";
 import { readingInput } from "./reading-input.ts";
 import type { Bound } from "../workflows/bound.ts";
@@ -82,6 +85,34 @@ async function food(deps: WorkflowDeps, kind: Kind, message: Inbound, text: stri
 	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
 }
 
+/** `/train`, a command, starts the training plan directly, with the words after the command as its message (ticket 17). */
+async function train(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
+	const words = text.replace(/^\s*\/train\b/iu, "").trim();
+	const input: TrainingInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command", ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }) };
+	await mark(deps, message, CONFIG.telegram.reactions.reading);
+	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
+}
+
+/** `/profile fields`, a command, starts the fields plan, which shows the fields Claude may see and asks about them (ticket 19). */
+async function fields(deps: WorkflowDeps, kind: Kind, message: Inbound): Promise<void> {
+	const input: FieldsInput = { chatId: message.chatId, messageId: message.messageId, text: "", message: "", sentAt: message.sentAt, rule: "command", mode: "show", comments: 0 };
+	await mark(deps, message, CONFIG.telegram.reactions.reading);
+	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
+}
+
+/**
+ * `/profile`, a command, starts the goal plan with the words after the command and after "goal", as its message (ticket 18). `/profile fields`
+ * starts the fields plan instead (ticket 19).
+ */
+async function profile(deps: WorkflowDeps, kinds: Kinds, message: Inbound, text: string): Promise<void> {
+	const rest = text.replace(/^\s*\/profile\b/iu, "").trim();
+	if (/^fields\b/iu.test(rest)) return fields(deps, kinds.fields, message);
+	const words = rest.replace(/^goal\b/iu, "").trim();
+	const input: GoalInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command", ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }) };
+	await mark(deps, message, CONFIG.telegram.reactions.reading);
+	await startTask(deps, kinds.goal, input, { message, role: "origin", at: message.sentAt });
+}
+
 /** `/trend`, a command, starts the trend workflow directly: the command already says what you want. */
 async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
 	const input: TrendInput = { chatId: message.chatId, messageId: message.messageId, text, bound: { rule: "command", command: "trend" }, sentAt: message.sentAt };
@@ -89,11 +120,13 @@ async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: str
 	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
 }
 
-/** A command starts the workflow it names: `/trend`, `/weight` and `/food` start theirs; any other command is read as a message with its name. */
+/** A command starts the workflow it names: `/trend`, `/weight`, `/food` and `/train` start theirs; any other command is read as a message with its name. */
 async function command(deps: WorkflowDeps, kinds: Kinds, message: Inbound, text: string, name: string): Promise<void> {
 	if (name === "trend") return trend(deps, kinds.trend, message, text);
 	if (name === "weight") return weight(deps, kinds.reader, message, text);
 	if (name === "food") return food(deps, kinds.food, message, text);
+	if (name === "train") return train(deps, kinds.training, message, text);
+	if (name === "profile") return profile(deps, kinds, message, text);
 	return read(deps, kinds.reading, message, text, { rule: "command", command: name });
 }
 

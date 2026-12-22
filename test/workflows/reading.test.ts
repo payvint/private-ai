@@ -51,13 +51,18 @@ describe("the reading workflow: the router splits a message, and each part goes 
 		expect(start.mock.calls.find((call) => (call[0] as { name: string }).name === "food")?.[1]).toMatchObject({ text: "I had oats for breakfast" });
 	});
 
-	it("bench press 120 kg, I weigh 80 kg: the weight reader stores 80, and training gets its line", async () => {
-		h = await harness(byShape([sure(["training", "bench press 120 kg"], ["weight", "I weigh 80 kg"])], [actions({ action: "log", value: 80, unit: "kg", quote: "I weigh 80 kg" })]));
+	it("bench press 120 kg, I weigh 80 kg: the weight reader stores 80, and the training reader logs the lift", async () => {
+		h = await harness(
+			byShape(
+				[sure(["training", "bench press 120 kg"], ["weight", "I weigh 80 kg"])],
+				[actions({ action: "log", exercise: "bench press", kg: 120, quote: "bench press 120 kg" }), actions({ action: "log", value: 80, unit: "kg", quote: "I weigh 80 kg" })],
+			),
+		);
 		const start = vi.spyOn(h.runtime(), "start");
 		await h.workflows.take(h.message(30, "bench press 120 kg, I weigh 80 kg"));
 		await waitFor(() => h.sent.length === 2);
 		const texts = h.sent.map((sent) => sent.text).sort();
-		expect(texts).toEqual([CONFIG.intake.unloggedText.replace("{kind}", "training"), "Got it: 80.0 kg today"].sort());
+		expect(texts).toEqual(["Got it: 80.0 kg today", "Logged: bench press at 120 kg."].sort());
 		expect(readerInput(start)).toMatchObject({ text: "I weigh 80 kg", message: "bench press 120 kg, I weigh 80 kg" });
 		expect(h.db.prepare("SELECT kg FROM weights").all().map((row) => Number(row.kg))).toEqual([80]);
 	});

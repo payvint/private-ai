@@ -259,3 +259,65 @@ describe("expect.foods: each word in a stored food item's name (ticket 16, round
 		expect(judgeOutcome({ id: "plain", message: "x", expect: { stores: [], question: "allowed" } }, withItems([]))).toEqual([]);
 	});
 });
+
+describe("expect.trainings: each word in a stored training's text (ticket 17, round B)", () => {
+	const training = (trainings: unknown): Case => ({ id: "train-case", message: "bench press 120 kg", expect: { stores: [], question: "allowed", trainings: trainings as string[] } });
+	const withTrainings = (storedTrainings: string[]) => observed({ storedTrainings });
+
+	it("parses trainings, a list of texts", () => {
+		const [parsed] = parseCases([{ id: "train-case", message: "x", expect: { stores: [], question: "allowed", trainings: ["bench"] } }]);
+		expect(parsed?.expect.trainings).toEqual(["bench"]);
+	});
+
+	it("refuses trainings that are not a list of texts", () => {
+		expect(() => parseCases([{ id: "train-case", message: "x", expect: { stores: [], question: "allowed", trainings: "bench" } }])).toThrow(/trainings/);
+	});
+
+	it("passes when a stored training holds the word, in any case", () => {
+		expect(judgeOutcome(training(["Bench"]), withTrainings(["strength bench press"]))).toEqual([]);
+	});
+
+	it("fails a word that no stored training holds, and names it", () => {
+		expect(judgeOutcome(training(["bench", "squat"]), withTrainings(["strength bench press"]))).toEqual(["no stored training for squat"]);
+	});
+});
+
+describe("an open question holds a food or a training word (eval part 8)", () => {
+	const foods = (words: string[], storedFoods: string[], openQuestions: string[]) =>
+		judgeOutcome({ id: "x", message: "m", expect: { stores: [], question: "allowed", foods: words } }, observed({ storedFoods, openQuestions }));
+	const trainings = (words: string[], storedTrainings: string[], openQuestions: string[]) =>
+		judgeOutcome({ id: "x", message: "m", expect: { stores: [], question: "allowed", trainings: words } }, observed({ storedTrainings, openQuestions }));
+
+	it("passes a food word that an open question names, as a weight is passed", () => {
+		expect(foods(["rice"], [], ["I couldn't find rice 150 g in the food list. Log the rest?"])).toEqual([]);
+	});
+
+	it("still fails a food word that no open question names and no stored food has", () => {
+		expect(foods(["rice", "chicken"], [], ["I couldn't find rice 150 g in the food list. Log the rest?"])).toEqual(["no stored food for chicken"]);
+	});
+
+	it("still fails a food word with no question open", () => {
+		expect(foods(["rice"], [], [])).toEqual(["no stored food for rice"]);
+	});
+
+	it("passes a training word that an open question names", () => {
+		expect(trainings(["pull"], [], ["Log pull ups 3 × 10?"])).toEqual([]);
+	});
+
+	it("still fails a training word that no open question names", () => {
+		expect(trainings(["pull"], [], ["Log handstand 10?"])).toEqual(["no stored training for pull"]);
+	});
+});
+
+describe("expect.trainings: one stored training may hold several words (eval 2, part 3)", () => {
+	const strength = (trainings: string[], storedTrainings: string[]) =>
+		judgeOutcome({ id: "strength-day", message: "m", expect: { stores: [], question: "allowed", trainings } }, observed({ storedTrainings }));
+
+	it("one strength training with three exercises answers three words", () => {
+		expect(strength(["pull", "handstand", "push"], ["strength pull ups handstand push ups decline"])).toEqual([]);
+	});
+
+	it("a word no stored training holds still fails, even when another word is held", () => {
+		expect(strength(["run", "pull"], ["strength pull ups"])).toEqual(["no stored training for run"]);
+	});
+});

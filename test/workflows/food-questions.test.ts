@@ -57,7 +57,7 @@ describe("a food message the reader cannot check is not stored", () => {
 		h = await harness([actions({ ...EGG, sure: false }), { choices: [{ item: 1, choice: 1 }] }], "UTC", { nutrition: list.db });
 		await food("2 eggs", 10);
 		await sendQuestion();
-		expect(h.sent[0]).toMatchObject({ text: "Log 2 eggs (88 g)?" });
+		expect(h.sent[0]).toMatchObject({ text: "Log egg (88 g)?" });
 		expect(JSON.stringify(h.sent[0]?.markup)).toContain(CONFIG.weight.yesLabel);
 		expect(JSON.stringify(h.sent[0]?.markup)).toContain(CONFIG.weight.noLabel);
 		expect(mealRows(h.db)).toEqual([]);
@@ -132,7 +132,7 @@ describe("a food not in the food list", () => {
 		list = foodList();
 		h = await harness([actions({ ...EGG }), { choices: [{ item: 1, choice: 0 }] }], "UTC", { nutrition: list.db });
 		await food("2 eggs", 10);
-		expect(last()).toBe("I couldn't find 2 eggs in the food list, so nothing was logged.");
+		expect(last()).toBe("I couldn't find egg in the food list, so nothing was logged.");
 		expect(mealRows(h.db)).toEqual([]);
 	});
 });

@@ -7,7 +7,7 @@ function facts(over: Partial<FoodFacts> = {}): FoodFacts {
 	return {
 		message: "2 eggs and toast",
 		words: "2 eggs and toast",
-		meals: { 1: { task: "t-1", at: "2026-12-15T08:00:00.000Z", items: { 1: { foodId: 2001, grams: 88, words: "2 eggs" }, 2: { foodId: 2003, grams: 28, words: "toast" } } } },
+		meals: { 1: { task: "t-1", at: "2026-12-15T08:00:00.000Z", items: { 1: { foodId: 2001, grams: 88, words: "egg" }, 2: { foodId: 2003, grams: 28, words: "toast" } } } },
 		sentAt: "2026-12-15T10:00:00.000Z",
 		zone: "UTC",
 		...over,
@@ -18,8 +18,8 @@ const act = (fields: Partial<FoodModelAction> & Pick<FoodModelAction, "action" |
 const one = (action: FoodModelAction, over: Partial<FoodFacts> = {}) => checkFoodActions([action], facts(over))[0];
 
 describe("the quote and the words, exactly", () => {
-	it("a quote with extra spaces, capitals or an extra space in it is yours, and it is kept as the model quoted it", () => {
-		expect(one(act({ action: "log", food: "egg", amount: 2, quote: "  2 eggs  " }))).toStrictEqual({ do: "log", food: "egg", amount: 2, words: "  2 eggs  ", unsure: false, badDay: false });
+	it("a quote with extra spaces, capitals or an extra space in it is yours, and the item is labelled by its food", () => {
+		expect(one(act({ action: "log", food: "egg", amount: 2, quote: "  2 eggs  " }))).toStrictEqual({ do: "log", food: "egg", quote: "  2 eggs  ", amount: 2, words: "egg", unsure: false, badDay: false });
 		expect(one(act({ action: "log", food: "egg", amount: 2, quote: "2  EGGS" }))).toMatchObject({ do: "log" });
 	});
 
@@ -45,23 +45,24 @@ describe("the food, the amount and the unit, exactly", () => {
 
 	it("a millilitre or litre with no amount needs one, and a cup with no amount does not", () => {
 		expect(one(act({ action: "log", food: "milk", unit: "ml", quote: "milk" }), { message: "milk", words: "milk" })).toStrictEqual({ do: "none", why: "no_amount" });
-		expect(one(act({ action: "log", food: "rice", unit: "cup", quote: "rice" }), { message: "rice", words: "rice" })).toStrictEqual({ do: "log", food: "rice", unit: "cup", words: "rice", unsure: false, badDay: false });
+		expect(one(act({ action: "log", food: "rice", unit: "cup", quote: "rice" }), { message: "rice", words: "rice" })).toStrictEqual({ do: "log", food: "rice", quote: "rice", unit: "cup", words: "rice", unsure: false, badDay: false });
 	});
 
 	it("a state is kept trimmed, and a blank state is no state", () => {
 		expect(one(act({ action: "log", food: "egg", amount: 2, state: " boiled ", quote: "2 eggs" }))).toMatchObject({ state: "boiled" });
-		expect(one(act({ action: "log", food: "egg", amount: 2, state: "   ", quote: "2 eggs" }))).toStrictEqual({ do: "log", food: "egg", amount: 2, words: "2 eggs", unsure: false, badDay: false });
+		expect(one(act({ action: "log", food: "egg", amount: 2, state: "   ", quote: "2 eggs" }))).toStrictEqual({ do: "log", food: "egg", quote: "2 eggs", amount: 2, words: "egg", unsure: false, badDay: false });
 	});
 });
 
 describe("a day, exactly", () => {
 	it("a blank day is no day, and a day in your words gives the message's own day no time", () => {
-		expect(one(act({ action: "log", food: "egg", amount: 2, quote: "2 eggs", day: "   " }))).toStrictEqual({ do: "log", food: "egg", amount: 2, words: "2 eggs", unsure: false, badDay: false });
+		expect(one(act({ action: "log", food: "egg", amount: 2, quote: "2 eggs", day: "   " }))).toStrictEqual({ do: "log", food: "egg", quote: "2 eggs", amount: 2, words: "egg", unsure: false, badDay: false });
 		expect(one(act({ action: "log", food: "egg", amount: 2, quote: "2 eggs", day: "today" }), { message: "2 eggs today", words: "2 eggs today" })).toStrictEqual({
 			do: "log",
 			food: "egg",
+			quote: "2 eggs",
 			amount: 2,
-			words: "2 eggs",
+			words: "egg",
 			unsure: false,
 			badDay: false,
 		});
@@ -70,7 +71,7 @@ describe("a day, exactly", () => {
 	it("a day that is not readable keeps the day words for the question", () => {
 		expect(one(act({ action: "log", food: "pasta", quote: "pasta", day: "blarg" }), { message: "pasta blarg", words: "pasta blarg" })).toStrictEqual({
 			do: "log",
-			food: "pasta",
+			food: "pasta", quote: "pasta",
 			words: "pasta",
 			unsure: false,
 			badDay: true,
@@ -102,10 +103,10 @@ describe("the meals and items, exactly", () => {
 		expect(one(act({ action: "add", meal: 1, food: "rice", amount: 150, unit: "g", quote: "rice 150 g", sure: false }), { message: "rice 150 g", words: "rice 150 g" })).toStrictEqual({
 			do: "add",
 			meal: 1,
-			food: "rice",
+			food: "rice", quote: "rice 150 g",
 			amount: 150,
 			unit: "g",
-			words: "rice 150 g",
+			words: "rice",
 			unsure: true,
 		});
 	});

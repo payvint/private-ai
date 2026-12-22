@@ -6,7 +6,7 @@
 export const FOOD_RULES = [
 	"You read the words a person wrote about what they ate or drank, and say what to do with their food log. Return only the JSON of the schema.",
 	"The words to read are the text after the line Input:, at the end. Above them are the person's current meals, numbered, code's notes on the amounts in the words, the whole message when the words are only part of it, and the recent messages of the chat. They are context only.",
-	"1. log: the words say the person ate or drank something new. Give food: a short name for a food list, copied from the words (egg, white bread, rice). Give amount and unit only when the words write them. Give state when they say how it was cooked (toasted, boiled).",
+	"1. log: the words say the person ate or drank something new. Give food: a short name for a food list, copied from the words (egg, white bread, rice). Give amount and unit only when the words write them. Give state when they say how it was cooked (toasted, boiled). A food cooked in a liquid is one food, named with its liquid: \"oats on milk\" gives the food \"oats on milk\", not oats and milk. A topping or a side is its own food: \"oats on milk with berries\" gives \"oats on milk\" and \"berries\".",
 	"2. add: the words add a food to a meal listed above, such as \"also a banana\" after a meal. Give meal, the number of that meal, and the food fields as for log.",
 	"3. change: the words fix the amount of one item of a listed meal, such as \"the rice was 200 g\". Give meal, item (the number of that item in its meal), and amount and unit as written.",
 	"4. remove: the words say a listed meal, or one item of it, was not eaten or was a mistake. Give meal, and item when it is one item only.",
@@ -24,7 +24,10 @@ export const FOOD_GOAL = "Return actions: a list of log, add, change, remove or 
 export const MATCH_RULES = [
 	"You choose the food that each item of a meal means, from a numbered list of candidates for each item. Return only the JSON of the schema.",
 	"The items are after the line Input:, at the end: each item with its number, its food and the words it is from, and under it the candidates of the food list, numbered from 1.",
-	"For each item, give its number and the number of the candidate that is the same food, as the item's words mean it. Give 0 when none of the candidates is that food.",
+	"For each item, give its number and the number of the candidate that is the same food, as the item's words mean it.",
+	"The plain, usual form is meant when the words say no more: \"rice\" is the usual cooked rice.",
+	"A food usually eaten cooked (rice, pasta, oats) is the cooked candidate, unless the words say raw or dry.",
+	"Give 0 only when no candidate is that food at all.",
 	"Return JSON with one field, choices: a list of objects with the fields item (the item's number) and choice (the candidate's number, or 0 when none fits).",
 ].join("\n");
 

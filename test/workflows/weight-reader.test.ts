@@ -450,7 +450,7 @@ describe("the chain of a weight, and the kinds the intake starts", () => {
 	it("the workflows start the reader as weight@2, step it by its plan, and keep the retired amendment as a stub that ends", async () => {
 		const h = await harness([]);
 		const kinds = h.workflows.kinds;
-		expect(kinds.map((kind) => `${kind.name}@${kind.version}`)).toEqual(["reading@1", "trend@2", "weight@1", "weight@2", "food@1", "weight-amend@1"]);
+		expect(kinds.map((kind) => `${kind.name}@${kind.version}`)).toEqual(["reading@1", "trend@2", "weight@1", "weight@2", "food@1", "training@1", "goal@1", "fields@1", "weight-amend@1"]);
 		expect(h.workflows.stepOf?.({ kind: "weight@2", step: "check" } as never)).toEqual({ n: 3, total: 6, label: "checking your weights" });
 		expect(h.workflows.stepOf?.({ kind: "reading@1", step: "read" } as never)).toBeUndefined();
 		const retired = kinds.find((kind) => kind.name === "weight-amend");

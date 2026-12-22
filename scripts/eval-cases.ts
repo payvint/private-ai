@@ -31,6 +31,11 @@ export interface Expect {
 	 * An item counts for one word only.
 	 */
 	foods?: string[];
+	/**
+	 * Words that must each be in some stored training's text, case-insensitively (ticket 17, round B). A training's text holds its sport
+	 * and its exercises' names, and one training may hold several words: a strength day is one training with its exercises.
+	 */
+	trainings?: string[];
 	/** Whether a question may, must, or must not be asked after the last message. */
 	question: "forbidden" | "allowed" | "required";
 	/** Text the last reply must contain. */
@@ -61,6 +66,8 @@ export interface Observed {
 	sentAt?: string;
 	/** The names of the items of the current meals, in stored order (ticket 16, round 2b). */
 	storedFoods?: string[];
+	/** The text of each current training: its sport and its exercises' names. */
+	storedTrainings?: string[];
 }
 
 /** One local model call of a case, in order: its rules, its content, the reply and how long it took. */
@@ -117,6 +124,9 @@ function parseExpect(id: string, value: unknown): Expect {
 	if (expect.foods !== undefined && (!Array.isArray(expect.foods) || !expect.foods.every((word) => typeof word === "string"))) {
 		fail(id, "expect.foods must be a list of texts");
 	}
+	if (expect.trainings !== undefined && (!Array.isArray(expect.trainings) || !expect.trainings.every((word) => typeof word === "string"))) {
+		fail(id, "expect.trainings must be a list of texts");
+	}
 	if (expect.days !== undefined && (!Array.isArray(expect.days) || !expect.days.every((words) => typeof words === "string"))) {
 		fail(id, "expect.days must be a list of texts");
 	}
@@ -126,6 +136,7 @@ function parseExpect(id: string, value: unknown): Expect {
 		...(expect.days === undefined ? {} : { days: expect.days }),
 		...(expect.replyHas === undefined ? {} : { replyHas: expect.replyHas }),
 		...(expect.foods === undefined ? {} : { foods: expect.foods }),
+		...(expect.trainings === undefined ? {} : { trainings: expect.trainings }),
 	};
 }
 
@@ -176,8 +187,8 @@ function dayReason(expect: Expect, outcome: Observed): string | undefined {
 	return wrong.length === 0 ? undefined : `not stored on its day: ${wrong.join(", ")}`;
 }
 
-/** The words of `expect.foods` that no stored item name holds, each item taken by the first word it holds (one item per word). */
-function foodsMissing(words: readonly string[], items: readonly string[] | undefined): string[] {
+/** The words that no stored text holds, each text taken by the first word it holds (one text per word). */
+function wordsMissing(words: readonly string[], items: readonly string[] | undefined): string[] {
 	const left = (items ?? []).map((name) => name.toLowerCase());
 	return words.filter((word) => {
 		const at = left.findIndex((name) => name.includes(word.toLowerCase()));
@@ -185,6 +196,17 @@ function foodsMissing(words: readonly string[], items: readonly string[] | undef
 		left.splice(at, 1);
 		return false;
 	});
+}
+
+/** The words that no stored text holds. One text may hold several words, so each word needs only one text that holds it. */
+function wordsNotHeld(words: readonly string[], items: readonly string[] | undefined): string[] {
+	const names = (items ?? []).map((name) => name.toLowerCase());
+	return words.filter((word) => !names.some((name) => name.includes(word.toLowerCase())));
+}
+
+/** True when an open question names the word: a food or a training an open question holds is not missing (eval part 8). */
+function held(word: string, openQuestions: readonly string[]): boolean {
+	return openQuestions.some((text) => text.toLowerCase().includes(word.toLowerCase()));
 }
 
 /** The reasons a case failed. An empty list means it passed. */
@@ -201,8 +223,10 @@ export function judgeOutcome(c: Case, outcome: Observed): string[] {
 	if (dayWhy !== undefined) why.push(dayWhy);
 	if (c.expect.question === "forbidden" && asked) why.push("asked a question");
 	if (c.expect.question === "required" && !asked) why.push("no question");
-	const missingFoods = foodsMissing(c.expect.foods ?? [], outcome.storedFoods);
+	const missingFoods = wordsMissing(c.expect.foods ?? [], outcome.storedFoods).filter((word) => !held(word, outcome.openQuestions));
 	if (missingFoods.length > 0) why.push(`no stored food for ${missingFoods.join(", ")}`);
+	const missingTrainings = wordsNotHeld(c.expect.trainings ?? [], outcome.storedTrainings).filter((word) => !held(word, outcome.openQuestions));
+	if (missingTrainings.length > 0) why.push(`no stored training for ${missingTrainings.join(", ")}`);
 	if (outcome.readFailed) why.push("read failed");
 	if (outcome.timedOut) why.push("timed out");
 	const last = outcome.replies.at(-1) ?? "";
