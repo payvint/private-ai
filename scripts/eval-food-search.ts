@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "../src/config.ts";
-import { openNutrition, searchFoods } from "../src/ops/nutrition/search.ts";
+import { openNutrition, searchFoods } from "../src/workflows/food/nutrition/search.ts";
 
 interface SearchCase {
 	query: string;

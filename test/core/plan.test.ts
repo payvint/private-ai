@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { checkPlan, type Plan, resolveInputs, splitRef } from "../../src/core/plan.ts";
-import { catalogOf } from "../../src/ops/catalog.ts";
-import { trendPlan } from "../../src/plans/trend.ts";
-import { weightPlan } from "../../src/plans/weight.ts";
+import { catalogOf } from "../../src/workflows/core/catalog.ts";
+import { trendPlan } from "../../src/workflows/weight/trend-workflow.ts";
+import { weightPlan } from "../../src/workflows/weight/workflow-v1.ts";
 import { fakeLog, testDatabase } from "../channels/telegram/fakes.ts";
 
 const catalog = () => {

@@ -35,3 +35,8 @@ export interface Op {
 	effects: readonly string[];
 	run(context: OpContext, inputs: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
+
+/** Builds an op with the defaults: it runs on the Mac and declares no effects, unless `fields` says otherwise. */
+export function op(fields: Omit<Op, "effects" | "where"> & { where?: Op["where"]; effects?: readonly string[] }): Op {
+	return { effects: [], where: "mac", ...fields };
+}

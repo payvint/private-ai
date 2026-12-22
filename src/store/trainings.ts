@@ -5,7 +5,7 @@
  * "pullups" are one exercise.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { exerciseKey } from "../intake/training-hints.ts";
+import { exerciseKey } from "../workflows/training/log/hints.ts";
 import { number, type Row, text } from "./rows.ts";
 import { transaction } from "./transaction.ts";
 

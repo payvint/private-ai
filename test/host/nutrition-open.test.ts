@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildNutrition, type BuildSource } from "../../src/ops/nutrition/build.ts";
+import { buildNutrition, type BuildSource } from "../../src/workflows/food/nutrition/build.ts";
 import { nutritionOf } from "../../src/host/host.ts";
 
 const FIXTURE = resolve(import.meta.dirname, "../fixtures/food-nutrition");

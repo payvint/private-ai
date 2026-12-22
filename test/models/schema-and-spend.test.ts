@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordCall, type CallRecord } from "../../src/log/call-log.ts";
 import { openDatabase } from "../../src/store/database.ts";
 import { arr, bool, map, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import { WEIGHT_ACTIONS } from "../../src/intake/weight-schema.ts";
+import { WEIGHT_ACTIONS } from "../../src/workflows/weight/schema.ts";
 import { checkAgainst, parseText } from "../../src/models/schema.ts";
 import { monthStart, spentSince } from "../../src/models/spend.ts";
 import { scratchFolder } from "../helpers.ts";
