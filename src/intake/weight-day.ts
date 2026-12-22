@@ -5,7 +5,7 @@
  */
 import { CONFIG } from "../config.ts";
 import { localDay } from "../core/day.ts";
-import { dayOf, instantAt } from "../core/past-day.ts";
+import { dayOf, dayWordsOf, instantAt } from "../core/past-day.ts";
 import type { CheckFacts, Checked } from "./weight-check.ts";
 import type { ModelAction } from "./weight-schema.ts";
 
@@ -34,7 +34,7 @@ function dated(item: Checked): item is Dated {
  * stores the weight on that day (ticket 53).
  */
 export function withDay(item: Checked, action: ModelAction, facts: CheckFacts): Checked {
-	const words = action.day?.trim() ?? "";
+	const words = dayWordsOf(action.day ?? "");
 	if (words === "") return item;
 	if (!dayWordsAreYours(words, facts)) return { do: "none", why: "day_not_yours" };
 	if (!dated(item)) return item;

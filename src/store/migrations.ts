@@ -260,6 +260,45 @@ CREATE TABLE food_defaults (
   set_at TEXT NOT NULL
 ) STRICT;
 `,
+`
+-- The trainings you logged (ticket 17). A training is never edited: a change stores it again, superseded_by names the task that changed
+-- or removed it, and replaced_by names the row that replaced it (none for a current training and for a removed one). A task can log
+-- several trainings (a run and a lift in one message), numbered n within the task. An exercise is one row per key (its name in
+-- letters and digits, singular), so "pull ups" and "Pull-ups" are one.
+CREATE TABLE exercises (
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE trainings (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  done_at TEXT NOT NULL,
+  sport TEXT NOT NULL,
+  distance_km REAL CHECK (distance_km IS NULL OR distance_km > 0),
+  seconds INTEGER CHECK (seconds IS NULL OR seconds > 0),
+  hr INTEGER CHECK (hr IS NULL OR hr > 0),
+  felt TEXT,
+  words TEXT NOT NULL,
+  superseded_by TEXT,
+  replaced_by INTEGER REFERENCES trainings (id),
+  UNIQUE (task_id, n)
+) STRICT;
+
+CREATE INDEX trainings_done_at ON trainings (done_at);
+
+CREATE TABLE training_sets (
+  training_id INTEGER NOT NULL REFERENCES trainings (id),
+  n INTEGER NOT NULL,
+  exercise_id INTEGER NOT NULL REFERENCES exercises (id),
+  reps INTEGER,
+  kg REAL,
+  seconds INTEGER,
+  PRIMARY KEY (training_id, n)
+) STRICT;
+`,
 ];
 
 /**

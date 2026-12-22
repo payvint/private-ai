@@ -16,6 +16,7 @@ import { type OpenQuestion, openQuestionOf, questionsAsked } from "../store/ques
 import { historyLines, recentHistory } from "../store/history.ts";
 import type { ReaderInput } from "../ops/weight-reader.ts";
 import type { FoodInput } from "../ops/food-reader.ts";
+import type { TrainingInput } from "../ops/training-context.ts";
 import type { TrendInput } from "./trend.ts";
 import type { Bound } from "./bound.ts";
 import { localStep, type Message, type WorkflowDeps } from "./deps.ts";
@@ -37,11 +38,12 @@ interface Pending {
 	readings: Part[][];
 }
 
-/** The kinds a reading starts: the trend answer, the weight reader and the food plan. */
+/** The kinds a reading starts: the trend answer, the weight reader, the food plan and the training plan. */
 export interface ReadingKinds {
 	trend: Kind;
 	reader: Kind;
 	food: Kind;
+	training: Kind;
 }
 
 /** What a phase of a reading works with: the workflow, the task, its message, and the effects of this phase (ticket 41). */
@@ -124,6 +126,20 @@ function foodInput(run: Run, part: Part): FoodInput {
 	};
 }
 
+/** A training part's input: the words of the part (or the whole message), and the whole message. A comment goes with the words. */
+function trainingInput(run: Run, part: Part): TrainingInput {
+	const { input, deps, comment } = run;
+	const words = wordsOf(input.text, part.text);
+	return {
+		chatId: input.chatId,
+		messageId: input.messageId,
+		text: comment === undefined ? words : `${words}\n${comment}`,
+		message: input.text,
+		sentAt: input.sentAt ?? deps.now().toISOString(),
+		rule: comment === undefined ? "read" : "comment",
+	};
+}
+
 /** A trend question's input: its own words, with the message's bound. */
 function trendInput(input: ReadingInput, part: Part): TrendInput {
 	return {
@@ -166,6 +182,10 @@ async function startOrSay(run: Run, part: Part): Promise<string | undefined> {
 	}
 	if (part.kind === "food") {
 		await effects.startTask(kinds.food, foodInput(run, part), { message: input, role: "origin", at: input.sentAt });
+		return undefined;
+	}
+	if (part.kind === "training") {
+		await effects.startTask(kinds.training, trainingInput(run, part), { message: input, role: "origin", at: input.sentAt });
 		return undefined;
 	}
 	if (part.kind === "answer") return undefined;

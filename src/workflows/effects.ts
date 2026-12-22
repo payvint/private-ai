@@ -11,7 +11,12 @@ import {
 	setFoodDefault as setDefaultRow,
 	supersedeMeal as supersedeMealRow,
 } from "../store/meals.ts";
+import { insertMemoryVersion } from "../store/memory.ts";
 import { recordWeight, supersedeRow } from "../store/weights.ts";
+import {
+	insertTraining as insertTrainingRow,
+	supersedeTraining as supersedeTrainingRow,
+} from "../store/trainings.ts";
 import { transaction } from "../store/transaction.ts";
 import { labelOf, mark, say, startTask, summarize, type WorkflowDeps } from "./deps.ts";
 import { formatKg } from "./text.ts";
@@ -77,6 +82,30 @@ export function effectsFor(deps: WorkflowDeps, task: TaskRef, step: string): Eff
 				record(key, "supersedeMeal", null);
 			});
 		},
+		storeTraining(at, training) {
+			const key = turn();
+			if (recorded(key, "storeTraining") !== undefined) return;
+			transaction(deps.db, () => {
+				insertTrainingRow(deps.db, { task: id, at, training });
+				record(key, "storeTraining", null);
+			});
+		},
+		supersedeTraining(trainingId, replacement) {
+			const key = turn();
+			if (recorded(key, "supersedeTraining") !== undefined) return;
+			transaction(deps.db, () => {
+				supersedeTrainingRow(deps.db, { by: id, id: trainingId, ...(replacement === undefined ? {} : { replacement }) });
+				record(key, "supersedeTraining", null);
+			});
+		},
+		putFact(factId, body) {
+			const key = turn();
+			if (recorded(key, "putFact") !== undefined) return;
+			transaction(deps.db, () => {
+				insertMemoryVersion(deps.db, { id: factId, kind: "fact", body, label: "private", at: deps.now().toISOString() });
+				record(key, "putFact", null);
+			});
+		},
 		setFoodDefault(foodId, grams) {
 			const key = turn();
 			if (recorded(key, "setFoodDefault") !== undefined) return;
@@ -131,6 +160,15 @@ export function recordingEffects(): { effects: Effects; calls: EffectCall[] } {
 		},
 		supersedeMeal(mealTask, replacement) {
 			calls.push({ kind: "supersedeMeal", args: [mealTask, replacement] });
+		},
+		storeTraining(at, training) {
+			calls.push({ kind: "storeTraining", args: [at, training] });
+		},
+		supersedeTraining(trainingId, replacement) {
+			calls.push({ kind: "supersedeTraining", args: [trainingId, replacement] });
+		},
+		putFact(factId, body) {
+			calls.push({ kind: "putFact", args: [factId, body] });
 		},
 		setFoodDefault(foodId, grams) {
 			calls.push({ kind: "setFoodDefault", args: [foodId, grams] });

@@ -56,7 +56,7 @@ describe("searchFoods ranking on a synthetic list", () => {
 	});
 
 	it("gives the plain rice first, and no rice cake before it", () => {
-		const found = names(db, "rice");
+		const found = names(db, "rice white");
 		expect(found[0]).toBe("Rice, cooked, NFS");
 		expect(found.indexOf("Rice, cooked, NFS")).toBeLessThan(found.findIndex((name) => /rice cakes/u.test(name)));
 	});

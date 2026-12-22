@@ -669,6 +669,10 @@ The nightly report starts with the same numbers.
 **Training log**
 
 - *Input:* your text, such as "pull ups 10, 10, 10" or "easy run 10 km, 55 min, HR 142". The training reader reads it, with code's hints, and code checks what it reads (section 4). It is stored.
+  - Strength is usually one exercise per line, with its sets: "pull ups 10, 10, 10", "handstand 10 * 15 sec" (10 holds of 15 s), "push ups decline 15, 15". How it went, in your words, is kept for each exercise ("last one was very hard"); a note the model wrote that isn't in your words is dropped.
+  - Code reads the sets, loads, holds, distances, times and heart rate itself, and its reading wins over the model's numbers. Each reading takes only the numbers next to its own exercise or sport word, so "pull ups 10, 10, 10 and squats 3x8" stays two exercises. A difference from the model is logged by a public code.
+  - One message can hold several trainings, such as a run and a strength session; the strength lines of one day are one training. Each is stored on its own, never edited: a change stores it again, and a removal ends it. A reply to a training's message changes it ("it was 12 reps").
+  - The reply is code's line: "Logged: pull ups 3 × 10.", "Logged: run 10.0 km in 55:00 (5:30 /km), HR 142.", a swim's pace per 100 m, a ride's speed.
 - *Activities from Garmin* (can slip; needs your server's read tools):
   - When you say you've finished, such as "done" or "finished the intervals", or reply to the day's workout, the task lists today's activities. It picks the one linked to the planned workout, or else the one that matches by sport and time, or it asks.
   - It reads the details: laps, time in heart-rate zones, strength sets, and the result of each workout step. They are stored with what you wrote about how it felt.
@@ -679,6 +683,9 @@ The nightly report starts with the same numbers.
   - against similar past sessions: the median of the last few;
   - against the goal: the plan's progress.
 - *Reply:* the evaluation, written by the local model, with how you said it felt.
+- *As built, before plans exist (tickets 18 and 19):*
+  - Similar sessions: a run, swim or ride against the median of its last 5 of the same sport and a distance within 30 %, in the last 90 days (pace per km, pace per 100 m or speed, distance, heart rate); a strength exercise against its last sessions (total reps, total hold seconds, top load). The local model writes the evaluation after code's line, from code's facts, and every number is checked.
+  - The goal comes from `/profile goal half marathon in 1:45 on 12 April`: code reads the race distance from config, "1:45" as hours or minutes by the pace it gives, and the day as a future day. It is a private profile fact, with versions. A run shows weeks to go, the goal pace and the longest run of the last 4 weeks.
 
 **The two read tools for your Garmin server**
 
@@ -698,7 +705,9 @@ The nightly report starts with the same numbers.
    - It sums them up by week: sessions planned and done, distance, the long run, the key sessions with their target and actual pace, and the share of time in the target zone.
    - The last two weeks are listed session by session.
    - Your fitness trend, from your heart rate at a given pace over recent weeks, becomes one word: improving, flat or declining.
-2. **The rewrite.** The local model writes your request around the brief, with only the fields Claude may see (section 7): the goal and the race type, weeks to go, sessions per week, your level, distances and paces, and the fitness trend's one word.
+   - As built (ticket 19): the last 8 weeks, numbered from this week ("week 0", "week -1"); your level from your weekly running distance; sessions per week; the trend from each run's speed per heartbeat over 6 weeks, from at least 4 runs. Each line belongs to a field or is private. Strength details, times, heart rates, notes and anything you wrote are private.
+   - **The fields Claude may see are asked in Telegram:** `/profile fields` lists them with [Approve] [Change] [Comment]; Change asks each field with Yes and No. Your answer is a private profile fact. Until you answer, nothing in the brief is public.
+2. **The rewrite** (ticket 20). The local model writes your request around the brief, with only the fields Claude may see (section 7): the goal and the race type, weeks to go, sessions per week, your level, distances and paces, and the fitness trend's one word.
    - Dates become week numbers.
    - Heart-rate values, health notes, places and what you wrote stay on the Mac. If one seems to matter, such as a sore knee, it asks you.
 3. Claude designs the plan, or its next week, in the plan schema: the exercises, distances and paces, heart-rate zones by number, RPE or %1RM, and exactly how to do each one. In local mode, the local model designs it.

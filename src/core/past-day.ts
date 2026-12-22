@@ -162,6 +162,11 @@ function resolve(words: string, base: string): string | undefined {
 	return dateWords === undefined ? undefined : dateDay(dateWords, base);
 }
 
+/** The day words with the punctuation and spaces at their two ends taken off, so "yesterday," is "yesterday" (ticket 17, eval part 3). The inside is kept, so "14.12" stays. */
+export function dayWordsOf(words: string): string {
+	return words.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "");
+}
+
 /**
  * The day the words name, counted from the message's day in the zone. Words that name no day, a day after the message's day, or
  * a day more than `CONFIG.weight.pastDays` before it, are refused with the reason.
@@ -212,4 +217,44 @@ export function dayText(day: string, today: string, locale: string): string {
 	const date = new Date(utcOf(day));
 	if (back >= 2 && back <= 6) return `on ${new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(date)}`;
 	return `on ${new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(date)}`;
+}
+
+/** Why words name no future day code can store (ticket 18): they are unreadable, the day is today or past, or it is too far ahead. */
+export type FutureWhy = "unreadable" | "past" | "too_far";
+
+/** The day of the words as YYYY-MM-DD ahead of the message's day, or why it is not one we can store. */
+export type FutureDayResult = { day: string } | { why: FutureWhy };
+
+/**
+ * The day a goal's words name (ticket 18). A date with no year is this year's, or next year's when this year's is before the message's
+ * day; a weekday is the next one (a week on when it is that weekday today). Today and the days before it are past, and a day more than
+ * `CONFIG.training.goal.maxDays` ahead is too far.
+ */
+export function futureDayOf(words: string, sentAt: string, zone: string | undefined): FutureDayResult {
+	const base = localDay(sentAt, zone);
+	const day = futureResolve(words, base);
+	if (day === undefined) return { why: "unreadable" };
+	if (day <= base) return { why: "past" };
+	if (daysBetween(base, day) > CONFIG.training.goal.maxDays) return { why: "too_far" };
+	return { day };
+}
+
+/** The YYYY-MM-DD a future day's words name, or undefined. Words of today or the days before it resolve too, for the caller to refuse. */
+function futureResolve(words: string, base: string): string | undefined {
+	const text = normal(words);
+	const bare = bareOf(text);
+	const weekday = WEEKDAYS[bare];
+	if (weekday !== undefined) {
+		const ahead = (weekday - new Date(utcOf(base)).getUTCDay() + 7) % 7 || 7;
+		return dayOfUtc(utcOf(base) + ahead * DAY_MS);
+	}
+	const back = relativeBack(text, base);
+	if (back !== undefined) return dayOfUtc(utcOf(base) - back * DAY_MS);
+	const dateWords = dateWordsOf(bare);
+	if (dateWords === undefined) return undefined;
+	if (dateWords.year !== undefined) return isoDayOf(dateWords.year, dateWords.month, dateWords.day);
+	const baseYear = Number(base.slice(0, 4));
+	const thisYear = isoDayOf(baseYear, dateWords.month, dateWords.day);
+	if (thisYear === undefined) return undefined;
+	return thisYear < base ? isoDayOf(baseYear + 1, dateWords.month, dateWords.day) : thisYear;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "../../src/config.ts";
+import { buildFoodWrites } from "../../src/intake/food-build.ts";
 import { type FoodFacts, checkFoodActions } from "../../src/intake/food-check.ts";
 import type { FoodModelAction } from "../../src/intake/food-schema.ts";
 
@@ -12,7 +13,7 @@ function facts(over: Partial<FoodFacts> = {}): FoodFacts {
 			1: {
 				task: "t-1",
 				at: "2026-12-15T08:00:00.000Z",
-				items: { 1: { foodId: 2001, grams: 88, words: "2 eggs" }, 2: { foodId: 2003, grams: 28, words: "toast" } },
+				items: { 1: { foodId: 2001, grams: 88, words: "egg" }, 2: { foodId: 2003, grams: 28, words: "toast" } },
 			},
 			2: { task: "t-2", at: "2026-12-14T08:00:00.000Z", items: { 1: { foodId: 2007, grams: 140, words: "pasta" } } },
 		},
@@ -101,13 +102,14 @@ describe("the checks of a food message", () => {
 	it("a log keeps the amount, the unit it knows, the state and the quote; a unit it does not know is dropped", () => {
 		expect(one(act({ action: "log", food: "rice", amount: 150, unit: "g", quote: "2 eggs" }))).toEqual({ do: "none", why: "food_not_in_quote" });
 		const logged = one(act({ action: "log", food: "egg", amount: 2, unit: "bunch", state: "boiled", quote: "2 eggs" }));
-		expect(logged).toEqual({ do: "log", food: "egg", amount: 2, state: "boiled", words: "2 eggs", unsure: false, badDay: false });
+		expect(logged).toEqual({ do: "log", food: "egg", quote: "2 eggs", amount: 2, state: "boiled", words: "egg", unsure: false, badDay: false });
 		expect(one(act({ action: "log", food: "egg", amount: 2, unit: "g", quote: "2 eggs" }), { message: "2 eggs 60 g" })).toEqual({
 			do: "log",
 			food: "egg",
+			quote: "2 eggs",
 			amount: 2,
 			unit: "g",
-			words: "2 eggs",
+			words: "egg",
 			unsure: false,
 			badDay: false,
 		});
@@ -124,7 +126,7 @@ describe("the checks of a food message", () => {
 			facts({ message: "banana and rice", words: "banana and rice" }),
 		);
 		expect(two).toEqual([
-			{ do: "add", meal: 1, food: "banana", words: "banana", unsure: false },
+			{ do: "add", meal: 1, food: "banana", quote: "banana", words: "banana", unsure: false },
 			{ do: "none", why: "two_meals" },
 		]);
 	});
@@ -158,8 +160,8 @@ describe("the checks of a food message", () => {
 		expect(one(pasta, yesterday)).toMatchObject({ do: "log", at: "2026-12-14T08:00:00.000Z", badDay: false });
 		expect(one(act({ action: "log", food: "egg", quote: "eggs", day: "today" }), { message: "eggs today", words: "eggs today" })).toEqual({
 			do: "log",
-			food: "egg",
-			words: "eggs",
+			food: "egg", quote: "eggs",
+			words: "egg",
 			unsure: false,
 			badDay: false,
 		});
@@ -193,5 +195,56 @@ describe("the checks of a food message", () => {
 	it("the configured units and the knowledge of the words are used: a food with no words is none", () => {
 		expect(CONFIG.food.units.g).toContain("g");
 		expect(one(act({ action: "log", food: "", quote: "2 eggs" }))).toEqual({ do: "none", why: "no_food" });
+	});
+});
+
+describe("the day of a food log with punctuation after the day words (ticket 17, eval part 3)", () => {
+	it("yesterday, is yesterday: the log is stored at yesterday's time", () => {
+		const yesterday = { message: "pasta yesterday", words: "pasta yesterday" };
+		expect(one(act({ action: "log", food: "pasta", quote: "pasta", day: "yesterday," }), yesterday)).toMatchObject({
+			do: "log",
+			at: "2026-12-14T08:00:00.000Z",
+			badDay: false,
+		});
+	});
+});
+
+describe("an item is labelled by its food, not by the whole quote (eval 2, part 1)", () => {
+	const rice = { message: "rice 150 g", words: "rice 150 g" };
+
+	it("a log with an amount is labelled by its food: rice 150 g is rice", () => {
+		expect(one(act({ action: "log", quote: "rice 150 g", food: "rice", amount: 150, unit: "g" }), rice)).toMatchObject({ do: "log", food: "rice", words: "rice" });
+	});
+
+	it("a quote with two foods labels each item by its own food", () => {
+		const said = "Lunch was chicken and rice.";
+		const checked = checkFoodActions(
+			[act({ action: "log", quote: said, food: "chicken" }), act({ action: "log", quote: said, food: "rice" })],
+			facts({ message: said, words: said }),
+		);
+		expect(checked).toMatchObject([
+			{ do: "log", words: "chicken" },
+			{ do: "log", words: "rice" },
+		]);
+	});
+
+	it("an add is labelled by its food too", () => {
+		expect(one(act({ action: "add", meal: 1, food: "rice", amount: 150, unit: "g", quote: "rice 150 g" }), rice)).toMatchObject({ do: "add", words: "rice" });
+	});
+});
+
+describe("a food not found is named by its food (eval 2, part 1)", () => {
+	it("the not-found list holds the food, not the quote", () => {
+		const said = "rice 150 g and pasta";
+		const checked = checkFoodActions([act({ action: "log", quote: "rice 150 g", food: "rice", amount: 150, unit: "g" })], facts({ message: said, words: said }));
+		const built = buildFoodWrites({
+			checked,
+			matches: [{ notFound: true }],
+			shown: {},
+			sentAt: "2026-12-15T10:00:00.000Z",
+			defaultOf: () => undefined,
+			foodOf: () => undefined,
+		});
+		expect(built.notFound).toEqual(["rice"]);
 	});
 });

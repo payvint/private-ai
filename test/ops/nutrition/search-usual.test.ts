@@ -25,7 +25,9 @@ function writeSource(folder: string, name: string, dataType: string, foods: stri
 const WHITE = "Bread, white";
 const RYE = "Bread, rye";
 
-const LIST = [BREAST, "Chicken, meatless", "Chicken, ground, raw", "Soup, chicken", "Pea salad", LETTUCE, "Fruit salad", WHITE, RYE];
+const RICE = "Rice, cooked, NFS";
+
+const LIST = [BREAST, "Chicken, meatless", "Chicken, ground, raw", "Soup, chicken", "Pea salad", LETTUCE, "Fruit salad", WHITE, RYE, RICE, "Rice, black, unenriched, raw"];
 
 describe("searchFoods with the usual foods", () => {
 	let scratch: ReturnType<typeof scratchFolder>;
@@ -63,6 +65,10 @@ describe("searchFoods with the usual foods", () => {
 
 	it("gives only the usual white bread for bread", () => {
 		expect(names("bread")).toEqual([WHITE]);
+	});
+
+	it("gives only the usual cooked rice for rice, not the raw black rice that the search would also find (eval part 7)", () => {
+		expect(names("rice")).toEqual([RICE]);
 	});
 
 	it("gives the rye bread first for rye bread", () => {
@@ -120,5 +126,67 @@ describe("searchFoods with the usual foods", () => {
 		buildNutrition(sources, out);
 		db = openNutrition(out);
 		expect(searchFoods(db, "chicken")[0]?.source).toBe("sr_legacy");
+	});
+});
+
+const OATS = "Oatmeal, NFS";
+const OATS_WATER = "Oatmeal, regular or quick, made with water, no added fat";
+const OATS_MILK = "Oatmeal, regular or quick, made with milk, no added fat";
+const OATS_PLANT = "Oatmeal, regular or quick, made with non-dairy milk, no added fat";
+const BERRIES = "Berries, NFS";
+const OAT_DRINK = "Oat milk";
+const ROLLED = "Cereals, rolled oats, dry";
+const BANANA = "Banana, raw";
+
+describe("searchFoods with the oats and porridge words", () => {
+	let scratch: ReturnType<typeof scratchFolder>;
+	let db: DatabaseSync;
+	beforeEach(() => {
+		scratch = scratchFolder("private-ai-oats-");
+		const out = join(scratch.path, "nutrition.db");
+		const list = [OATS, OATS_WATER, OATS_MILK, OATS_PLANT, BERRIES, OAT_DRINK, ROLLED, BANANA];
+		buildNutrition([writeSource(join(scratch.path, "list"), "fndds", "survey_fndds_food", list)], out);
+		db = openNutrition(out);
+	});
+	afterEach(() => {
+		db.close();
+		scratch.remove();
+	});
+
+	const names = (query: string) => searchFoods(db, query).map((food) => food.name);
+
+	it("gives the plain oatmeal for oats, porridge and oatmeal", () => {
+		for (const query of ["oats", "porridge", "oatmeal"]) expect(names(query)).toEqual([OATS]);
+	});
+
+	it("gives the made-with-milk oatmeal for oats on milk and its other forms", () => {
+		for (const query of ["oats on milk", "oats with milk", "porridge cooked in milk", "oats milk"]) {
+			expect(names(query)).toEqual([OATS_MILK]);
+		}
+	});
+
+	it("gives the made-with-water oatmeal for oats on water and porridge on water", () => {
+		expect(names("oats on water")).toEqual([OATS_WATER]);
+		expect(names("porridge on water")).toEqual([OATS_WATER]);
+	});
+
+	it("gives the non-dairy oatmeal for oats on oat milk and porridge with almond milk", () => {
+		expect(names("oats on oat milk")).toEqual([OATS_PLANT]);
+		expect(names("porridge with almond milk")).toEqual([OATS_PLANT]);
+	});
+
+	it("gives the berries for berries", () => {
+		expect(names("berries")).toEqual([BERRIES]);
+	});
+
+	it("keeps oat milk and rolled oats out of the usual names, so they search as before", () => {
+		expect(names("oat milk")[0]).toBe(OAT_DRINK);
+		expect(names("rolled oats")[0]).toBe(ROLLED);
+		expect(names("rolled oats")).not.toEqual([OATS]);
+	});
+
+	it("does not make oats with banana a usual name", () => {
+		expect(names("oats with banana")).not.toEqual([OATS]);
+		expect(names("oats with banana")).toContain(BANANA);
 	});
 });

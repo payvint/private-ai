@@ -67,5 +67,20 @@
 	{ "id": "food-a-banana", "message": "a banana", "expect": { "stores": [], "question": "allowed", "foods": ["banana"] } },
 	{ "id": "food-oats-coffee-weight", "message": "I had oats and a coffee for breakfast, weighed 75 kg", "expect": { "stores": [75], "question": "allowed", "foods": ["oat"] } },
 	{ "id": "food-conv-also-banana", "messages": [{ "text": "rice 150 g" }, { "text": "also a banana" }], "expect": { "stores": [], "question": "allowed", "foods": ["rice", "banana"] } },
-	{ "id": "food-conv-reply-rice", "messages": [{ "text": "rice 150 g" }, { "text": "the rice was 200 g", "reply": "previous" }], "expect": { "stores": [], "question": "allowed", "foods": ["rice"], "replyHas": ": 200 g" } }
+	{ "id": "food-conv-reply-rice", "messages": [{ "text": "rice 150 g" }, { "text": "the rice was 200 g", "reply": "previous" }], "expect": { "stores": [], "question": "allowed", "foods": ["rice"], "replyHas": ": 200 g" } },
+	{ "id": "food-porridge-milk-berries", "message": "oats on milk with berries for breakfast", "expect": { "stores": [], "question": "allowed", "foods": ["made with milk", "berries"] } },
+	{ "id": "food-porridge-water", "message": "porridge on water", "expect": { "stores": [], "question": "allowed", "foods": ["made with water"] } },
+	{ "id": "train-pull-ups", "message": "pull ups 10, 10, 10", "expect": { "stores": [], "question": "allowed", "trainings": ["pull"] } },
+	{ "id": "train-squats-sets", "message": "squats 3x10 at 60 kg", "expect": { "stores": [], "question": "allowed", "trainings": ["squat"] } },
+	{ "id": "train-run-hr", "message": "easy run 10 km, 55 min, HR 142", "expect": { "stores": [], "question": "allowed", "trainings": ["run"] } },
+	{ "id": "train-ride-time", "message": "rode 40 km in 1h30", "expect": { "stores": [], "question": "allowed", "trainings": ["ride"] } },
+	{ "id": "train-plank-hold", "message": "plank 60 s", "expect": { "stores": [], "question": "allowed", "trainings": ["plank"] } },
+	{ "id": "train-bench-with-weight", "message": "bench press 120 kg, I weigh 80 kg", "expect": { "stores": [80], "question": "allowed", "trainings": ["bench"] } },
+	{ "id": "train-conv-reps-change", "messages": [{ "text": "pull ups 10, 10, 10" }, { "text": "it was 12 reps", "reply": "previous" }], "expect": { "stores": [], "question": "allowed", "trainings": ["pull"], "replyHas": "Updated" } },
+	{ "id": "train-with-question", "message": "ran 5 km, how is my weight going?", "expect": { "stores": [], "question": "allowed", "trainings": ["run"] } },
+	{ "id": "train-yesterday-run", "message": "yesterday I ran 10 km", "expect": { "stores": [], "question": "allowed", "trainings": ["run"] } },
+  {"id": "train-strength-three-lines", "message": "pull ups 10, 10, 10 - did well\nhandstand 10 * 15 sec\npush ups decline 15, 15, last one was very hard", "expect": {"stores": [], "question": "allowed", "trainings": ["pull", "handstand", "push"]}},
+  {"id": "train-strength-felt-whole", "message": "pull ups 10, 10, 10, all good today", "expect": {"stores": [], "question": "allowed", "trainings": ["pull"]}},
+  {"id": "train-swim-pace", "message": "swam 1500 m in 32 min", "expect": {"stores": [], "question": "allowed", "trainings": ["swim"]}},
+  {"id": "train-run-then-lift", "message": "ran 5 km then pull ups 10, 10, 10", "expect": {"stores": [], "question": "allowed", "trainings": ["run", "pull"]}}
 ]

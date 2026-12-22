@@ -49,6 +49,12 @@ export interface Kinds {
 	reader: Kind;
 	/** The food plan, food@1, which `/food` starts (ticket 16). */
 	food: Kind;
+	/** The training plan, training@1, which `/train` starts (ticket 17). */
+	training: Kind;
+	/** The goal plan, goal@1, which `/profile` starts (ticket 18). */
+	goal: Kind;
+	/** The fields plan, fields@1, which `/profile fields` starts (ticket 19). */
+	fields: Kind;
 	amends: Readonly<Record<string, Kind>>;
 }
 

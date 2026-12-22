@@ -19,6 +19,7 @@ import { localDay } from "../src/core/day.ts";
 import { type LocalChat, type LocalClient, ollamaClient, reasoningOf } from "../src/models/ollama.ts";
 import { openNutrition } from "../src/ops/nutrition/search.ts";
 import { READER_RULES } from "../src/ops/weight-reader-prompts.ts";
+import { currentTrainings } from "../src/store/trainings.ts";
 import { type Harness, harness } from "../test/workflows/harness.ts";
 import { type Case, type Observed, type Step, type TracedCall, judgeOutcome, parseCases, settled, tracing } from "./eval-cases.ts";
 
@@ -185,6 +186,11 @@ function storedDaysOf(h: Harness): Array<{ kg: number; day: string }> {
 		.map((row) => ({ kg: Number(row.kg), day: localDay(String(row.measured_at), undefined) }));
 }
 
+/** The text of each current training: its sport and its exercises' names (ticket 17). */
+function storedTrainingsOf(h: Harness): string[] {
+	return currentTrainings(h.db, CONFIG.training.reader.records).map((training) => [training.sport, ...new Set(training.sets.map((set) => set.exercise))].join(" "));
+}
+
 /** The names of the items of the current meals, in stored order (ticket 16). */
 function storedFoodsOf(h: Harness): string[] {
 	return h.db
@@ -243,6 +249,7 @@ async function runCase(c: Case, run: number): Promise<Outcome> {
 			openQuestions: openQuestionsOf(h),
 			storedDays: storedDaysOf(h),
 			storedFoods: storedFoodsOf(h),
+			storedTrainings: storedTrainingsOf(h),
 			sentAt: h.message(0, "").sentAt,
 			replies,
 			readFailed: replies.some((text) => text === CONFIG.intake.readFailedText || text === CONFIG.intake.stillUnsureText),

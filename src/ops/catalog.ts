@@ -18,6 +18,18 @@ import { matchOp } from "./food-match.ts";
 import { actOp } from "./food-writes.ts";
 import { replyOp } from "./food-reply.ts";
 import { answerOp } from "./food-answer.ts";
+import { contextOp as trainingContextOp } from "./training-context.ts";
+import { trainingReaderOps } from "./training-reader.ts";
+import { actOp as trainingActOp } from "./training-act.ts";
+import { replyOp as trainingReplyOp } from "./training-reply.ts";
+import { answerOp as trainingAnswerOp } from "./training-answer.ts";
+import { evaluateOp as trainingEvaluateOp } from "./training-evaluate.ts";
+import { goalReaderOps } from "./goal-reader.ts";
+import { actOp as goalActOp, replyOp as goalReplyOp } from "./goal-act.ts";
+import { answerOp as goalAnswerOp } from "./goal-answer.ts";
+import { briefOp } from "./training-brief.ts";
+import { askOp as fieldsAskOp } from "./fields-ask.ts";
+import { answerOp as fieldsAnswerOp } from "./fields-answer.ts";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -136,6 +148,21 @@ function noReading(): Kind {
 	throw new Error("the reading kind is not built yet");
 }
 
+/** The training kind before the workflows are built: a comment on a training question runs only once they are, so this is never called. */
+function noTraining(): Kind {
+	throw new Error("the training kind is not built yet");
+}
+
+/** The goal kind before the workflows are built: a comment on a goal question runs only once they are, so this is never called. */
+function noGoal(): Kind {
+	throw new Error("the goal kind is not built yet");
+}
+
+/** The fields kind before the workflows are built: a change or a comment on the fields runs only once they are, so this is never called. */
+function noFields(): Kind {
+	throw new Error("the fields kind is not built yet");
+}
+
 /** The food kind before the workflows are built: a comment on a food question runs only once they are, so this is never called. */
 function noFood(): Kind {
 	throw new Error("the food kind is not built yet");
@@ -143,9 +170,18 @@ function noFood(): Kind {
 
 /**
  * Every op of the catalog, by name. `reading` gives the reading kind, which an amendment that is not a change starts (ticket 43);
- * `reader` the weight reader's kind, and `food` the food plan's kind, which a comment on its question starts again (ticket 16).
+ * `reader` the weight reader's kind, `food` the food plan's kind, which a comment on its question starts again (ticket 16),
+ * `training` the training plan's kind, which a comment on its question starts again (ticket 17), and `goal` the goal plan's kind (ticket 18).
  */
-export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading, reader: () => Kind = noReading, food: () => Kind = noFood): ReadonlyMap<string, Op> {
+export function catalogOf(
+	deps: WorkflowDeps,
+	reading: () => Kind = noReading,
+	reader: () => Kind = noReading,
+	food: () => Kind = noFood,
+	training: () => Kind = noTraining,
+	goal: () => Kind = noGoal,
+	fields: () => Kind = noFields,
+): ReadonlyMap<string, Op> {
 	const ops = [
 		weightStore(deps),
 		weightReply(deps),
@@ -157,6 +193,19 @@ export function catalogOf(deps: WorkflowDeps, reading: () => Kind = noReading, r
 		actOp(deps),
 		replyOp(deps, reading),
 		answerOp(deps, food),
+		trainingContextOp(deps),
+		...trainingReaderOps(deps),
+		trainingActOp(),
+		trainingReplyOp(deps, reading),
+		trainingAnswerOp(deps, training),
+		trainingEvaluateOp(deps),
+		...goalReaderOps(deps),
+		goalActOp(),
+		goalReplyOp(deps),
+		goalAnswerOp(deps, goal),
+		briefOp(deps),
+		fieldsAskOp(deps),
+		fieldsAnswerOp(fields),
 	];
 	return new Map(ops.map((entry) => [entry.name, entry]));
 }

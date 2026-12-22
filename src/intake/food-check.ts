@@ -7,7 +7,7 @@
  */
 import { CONFIG } from "../config.ts";
 import { localDay } from "../core/day.ts";
-import { dayOf, instantAt } from "../core/past-day.ts";
+import { dayOf, dayWordsOf, instantAt } from "../core/past-day.ts";
 import { numbersIn } from "../workflows/reply.ts";
 import { foodHints } from "./food-hints.ts";
 import type { FoodModelAction } from "./food-schema.ts";
@@ -57,8 +57,8 @@ export interface FoodFacts {
 /** A checked action: a log of a new meal, an add to a shown meal, a change of a shown item, a removal, or a none. */
 export type FoodChecked =
 	| { do: "none"; why: FoodNoneWhy }
-	| { do: "log"; food: string; amount?: number; unit?: string; state?: string; words: string; at?: string; unsure: boolean; badDay: boolean; day?: string }
-	| { do: "add"; meal: number; food: string; amount?: number; unit?: string; state?: string; words: string; unsure: boolean }
+	| { do: "log"; food: string; quote: string; amount?: number; unit?: string; state?: string; words: string; at?: string; unsure: boolean; badDay: boolean; day?: string }
+	| { do: "add"; meal: number; food: string; quote: string; amount?: number; unit?: string; state?: string; words: string; unsure: boolean }
 	| { do: "change"; meal: number; item: number; amount: number; unit?: string; words: string; unsure: boolean }
 	| { do: "remove"; meal: number; item?: number; unsure: boolean };
 
@@ -114,19 +114,19 @@ function unitAlone(unit: string | undefined): { unit?: string } {
 }
 
 /** The food, its amount, its unit and its state, from a log or an add: or the none that stops it. */
-function itemOf(action: FoodModelAction, unit: string | undefined): Stop | { food: string; words: string; amount?: number; unit?: string; state?: string } {
+function itemOf(action: FoodModelAction, unit: string | undefined): Stop | { food: string; quote: string; words: string; amount?: number; unit?: string; state?: string } {
 	const food = action.food?.trim() ?? "";
 	if (food === "") return { do: "none", why: "no_food" };
 	if (!normal(action.quote).includes(normal(food))) return { do: "none", why: "food_not_in_quote" };
 	const measured = amountOf(action, unit);
 	if ("do" in measured) return measured;
 	const state = action.state?.trim();
-	return { food, words: action.quote, ...measured, ...(state === undefined || state === "" ? {} : { state }) };
+	return { food, quote: action.quote, words: food, ...measured, ...(state === undefined || state === "" ? {} : { state }) };
 }
 
 /** The time a log's day gives it: undefined for the message's own day, a bad day (with its day words), or the day's time. A day that is not in your words stops. */
 function dayOfLog(action: FoodModelAction, facts: FoodFacts): Stop | { at?: string; badDay: boolean; day?: string } {
-	const words = action.day?.trim() ?? "";
+	const words = dayWordsOf(action.day ?? "");
 	if (words === "") return { badDay: false };
 	if (!isYours(words, facts)) return { do: "none", why: "day_not_yours" };
 	const day = dayOf(words, facts.sentAt, facts.zone);

@@ -14,8 +14,8 @@ function stored(over: Partial<MealItem> = {}): MealItem {
 
 const SHOWN: Record<number, FullMeal> = { 1: { task: "t-1", at: "2026-12-15T08:00:00.000Z", items: { 1: stored(), 2: stored({ foodId: 2004, name: "Rice, white, cooked", words: "rice", grams: 158, kcal: 205.4, protein: 4.27, fat: 0.47, carbs: 44.24 }) } } };
 
-const log = (over: Partial<Extract<FoodChecked, { do: "log" }>>): FoodChecked => ({ do: "log", food: "egg", words: "2 eggs", unsure: false, badDay: false, ...over }) as FoodChecked;
-const add = (over: Partial<Extract<FoodChecked, { do: "add" }>>): FoodChecked => ({ do: "add", meal: 1, food: "rice", words: "rice", unsure: false, ...over }) as FoodChecked;
+const log = (over: Partial<Extract<FoodChecked, { do: "log" }>>): FoodChecked => ({ do: "log", food: "egg", quote: "2 eggs", words: "2 eggs", unsure: false, badDay: false, ...over }) as FoodChecked;
+const add = (over: Partial<Extract<FoodChecked, { do: "add" }>>): FoodChecked => ({ do: "add", meal: 1, food: "rice", quote: "rice", words: "rice", unsure: false, ...over }) as FoodChecked;
 const change = (over: Partial<Extract<FoodChecked, { do: "change" }>>): FoodChecked => ({ do: "change", meal: 1, item: 1, amount: 200, unit: "g", words: "200 g", unsure: false, ...over }) as FoodChecked;
 const remove = (over: Partial<Extract<FoodChecked, { do: "remove" }>>): FoodChecked => ({ do: "remove", meal: 1, unsure: false, ...over }) as FoodChecked;
 

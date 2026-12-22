@@ -19,32 +19,44 @@ export interface MemoryItem extends MemoryVersion {
 }
 
 /**
- * Adds a version of an item, creating the item on first use. Earlier versions are kept, so a replay can rebuild any past
- * context. Only a lesson is indexed for search, and only its current version. Returns the new version number.
+ * Adds a version of an item, creating the item on first use, in one transaction. Earlier versions are kept, so a replay can rebuild
+ * any past context. Returns the new version number.
  */
-export function putMemory(
-	db: DatabaseSync,
-	entry: { id: string; kind: MemoryKind; body: string; label: Label; at: string },
-): number {
-	return transaction(db, () => {
-		db.prepare("INSERT INTO memory_items (id, kind) VALUES (?, ?) ON CONFLICT (id) DO NOTHING").run(entry.id, entry.kind);
-		const kind = oneOf(text(db.prepare("SELECT kind FROM memory_items WHERE id = ?").get(entry.id), "kind"), MEMORY_KINDS, "kind");
-		if (kind !== entry.kind) throw new Error("This item exists as a different kind");
-		const latest = number(
-			db.prepare("SELECT COALESCE(MAX(version), 0) AS latest FROM memory_versions WHERE item_id = ?").get(entry.id),
-			"latest",
-		);
-		const version = latest + 1;
-		db.prepare("INSERT INTO memory_versions (item_id, version, body, label, created_at) VALUES (?, ?, ?, ?, ?)").run(
-			entry.id,
-			version,
-			entry.body,
-			entry.label,
-			entry.at,
-		);
-		if (entry.kind === "lesson") indexText(db, { kind: "lesson", ref: entry.id, label: entry.label, body: entry.body });
-		return version;
-	});
+export function putMemory(db: DatabaseSync, entry: MemoryEntry): number {
+	return transaction(db, () => insertMemoryVersion(db, entry));
+}
+
+/** What a version holds: the item, its body, its label and when it was written. */
+export interface MemoryEntry {
+	id: string;
+	kind: MemoryKind;
+	body: string;
+	label: Label;
+	at: string;
+}
+
+/**
+ * Adds a version without a transaction of its own: a caller that is in one (an effect) uses this. Only a lesson is indexed for
+ * search, and only its current version. Returns the new version number.
+ */
+export function insertMemoryVersion(db: DatabaseSync, entry: MemoryEntry): number {
+	db.prepare("INSERT INTO memory_items (id, kind) VALUES (?, ?) ON CONFLICT (id) DO NOTHING").run(entry.id, entry.kind);
+	const kind = oneOf(text(db.prepare("SELECT kind FROM memory_items WHERE id = ?").get(entry.id), "kind"), MEMORY_KINDS, "kind");
+	if (kind !== entry.kind) throw new Error("This item exists as a different kind");
+	const latest = number(
+		db.prepare("SELECT COALESCE(MAX(version), 0) AS latest FROM memory_versions WHERE item_id = ?").get(entry.id),
+		"latest",
+	);
+	const version = latest + 1;
+	db.prepare("INSERT INTO memory_versions (item_id, version, body, label, created_at) VALUES (?, ?, ?, ?, ?)").run(
+		entry.id,
+		version,
+		entry.body,
+		entry.label,
+		entry.at,
+	);
+	if (entry.kind === "lesson") indexText(db, { kind: "lesson", ref: entry.id, label: entry.label, body: entry.body });
+	return version;
 }
 
 /** An item's current version and counters, or undefined if there is no such item. */

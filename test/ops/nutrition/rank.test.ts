@@ -197,3 +197,30 @@ describe("usualName", () => {
 		expect(usualName("chicken", {}, NEUTRAL)).toBeUndefined();
 	});
 });
+
+describe("usualName with usualAlike", () => {
+	const NEUTRAL_ON = [...NEUTRAL, "on"];
+
+	it("applies the longest alike phrase first, so oat milk is not cut into oat and milk", () => {
+		const alike = { milk: "dairy", "oat milk": "plant milk" };
+		const usual = { "oats plant milk": "P", "oats dairy": "D" };
+		expect(usualName("oats on oat milk", usual, NEUTRAL_ON, alike)).toBe("P");
+		expect(usualName("oats on milk", usual, NEUTRAL_ON, alike)).toBe("D");
+	});
+
+	it("tries the longer of two phrases that start at one word first", () => {
+		const alike = { oat: "grain", "oat milk": "plant milk" };
+		expect(usualName("oats on oat milk", { "oats plant milk": "P" }, NEUTRAL_ON, alike)).toBe("P");
+	});
+
+	it("matches an alike phrase in any case, so Porridge at the start of a sentence is oats", () => {
+		expect(usualName("Porridge on milk", { "oats milk": "M" }, NEUTRAL_ON, { porridge: "oats" })).toBe("M");
+	});
+
+	it("changes only whole words, so milk inside buttermilk is not dairy", () => {
+		const alike = { milk: "dairy" };
+		const usual = { "oats dairy": "D", "oats buttermilk": "B" };
+		expect(usualName("oats buttermilk", usual, NEUTRAL_ON, alike)).toBe("B");
+		expect(usualName("oats on milk", usual, NEUTRAL_ON, alike)).toBe("D");
+	});
+});

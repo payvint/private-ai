@@ -238,3 +238,12 @@ describe("a question the model is unsure of, on a day (ticket 53)", () => {
 	});
 });
 });
+
+describe("the day words with punctuation after them (ticket 17, eval part 3)", () => {
+	it("Monday, with a trailing comma is Monday: the weight is stored on that day", () => {
+		const words = "74 kg on Monday";
+		const action = act({ action: "log", value: 74, quote: "74 kg", day: "Monday," });
+		const item = withDay(checkAction(action, facts(words)), action, facts(words));
+		expect(item).toMatchObject({ do: "log", at: expect.stringMatching(/^2026-12-14T/) });
+	});
+});

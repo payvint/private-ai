@@ -24,7 +24,7 @@ export function openNutrition(path: string): DatabaseSync {
  */
 export function searchFoods(db: DatabaseSync, name: string, limit: number = CONFIG.nutrition.searchLimit): Food[] {
 	const sources = CONFIG.nutrition.sources.map((source) => source.name);
-	const usual = usualName(name, CONFIG.nutrition.usual, CONFIG.nutrition.neutralWords);
+	const usual = usualName(name, CONFIG.nutrition.usual, CONFIG.nutrition.neutralWords, CONFIG.nutrition.usualAlike);
 	const usualFood = usual === undefined ? undefined : findUsual(db, usual, sources);
 	if (usualFood !== undefined) return [usualFood];
 	const query = queryWords(name, CONFIG.nutrition.synonyms);

@@ -42,14 +42,35 @@ export function queryWords(text: string, synonyms: Readonly<Record<string, strin
 
 /**
  * The usual food for a query that is only a usual word (config's `usual`), or undefined. The query's words, without the neutral
- * words, must be exactly the words of one usual key. "chicken cooked" is the usual "chicken"; "chicken soup" is not.
+ * words, must be exactly the words of one usual key. "chicken cooked" is the usual "chicken"; "chicken soup" is not. First the
+ * query's words that mean the same (config's `usualAlike`) are changed: "porridge" is "oats" for this match only.
  */
-export function usualName(query: string, usual: Readonly<Record<string, string>>, neutral: readonly string[]): string | undefined {
+export function usualName(
+	query: string,
+	usual: Readonly<Record<string, string>>,
+	neutral: readonly string[],
+	alike: Readonly<Record<string, string>> = {},
+): string | undefined {
 	const plain = new Set(neutral.flatMap((word) => words(word)));
-	const asked = new Set(words(query).filter((word) => !plain.has(word)));
+	const asked = new Set(words(applyAlike(query, alike)).filter((word) => !plain.has(word)));
 	if (asked.size === 0) return undefined;
 	const match = Object.entries(usual).find(([key]) => sameWords(new Set(words(key)), asked));
 	return match?.[1];
+}
+
+/**
+ * The text with each alike phrase replaced by its word or words, in one pass: the replaced text is never matched again. Whole
+ * words only, ignoring case. The alternatives are tried longest first, so "oat milk" is taken whole before "milk" can match it.
+ */
+function applyAlike(text: string, alike: Readonly<Record<string, string>>): string {
+	const phrases = Object.keys(alike).sort((a, b) => b.length - a.length);
+	if (phrases.length === 0) return text;
+	const alternation = phrases.map((phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|");
+	const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternation})(?![\\p{L}\\p{N}])`, "giu");
+	return text.replace(pattern, (match) => {
+		const phrase = phrases.find((key) => key.toLowerCase() === match.toLowerCase());
+		return phrase === undefined ? match : (alike[phrase] ?? match);
+	});
 }
 
 function sameWords(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {

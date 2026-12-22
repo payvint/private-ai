@@ -5,6 +5,7 @@
  */
 import type { Unit } from "../intake/reading-schema.ts";
 import type { MealItem } from "../store/meals.ts";
+import type { Training } from "../store/trainings.ts";
 import type { Link, Message } from "../workflows/deps.ts";
 import type { Kind, TaskRef } from "./runtime/types.ts";
 
@@ -23,6 +24,17 @@ export interface Effects {
 	 * the old meal had; with none, the meal is removed. The old meal is never edited.
 	 */
 	supersedeMeal(mealTask: string, replacement: { at: string; items: MealItem[] } | undefined): void;
+	/** Stores a training you did for the task, done at `at` (ticket 17). A message can store several; each call is stored once per step. */
+	storeTraining(at: string, training: Training): void;
+	/**
+	 * Supersedes the training `trainingId` (ticket 17, round C), as supersedeMeal does: a replacement is stored for this task, at the time
+	 * the old training had; with none, the training is removed. The old training is never edited.
+	 */
+	supersedeTraining(trainingId: number, replacement: { at: string; training: Training } | undefined): void;
+	/**
+	 * Stores a profile fact (ticket 18): a new version of the private item `id`, with `body` (your goal, as JSON). Earlier versions are kept.
+	 */
+	putFact(id: string, body: string): void;
 	/** Sets your default grams for a food (ticket 16), from a correction you made. */
 	setFoodDefault(foodId: number, grams: number): void;
 	/** Sends a reply to a message. */
