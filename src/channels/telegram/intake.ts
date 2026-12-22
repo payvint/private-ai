@@ -10,7 +10,7 @@ import { type Api, errorCode, telegramApi } from "./api.ts";
 import { readToken } from "./token.ts";
 import { handleRow, type Routes } from "./route.ts";
 import { startPoller } from "./poll.ts";
-import { startSweeper } from "../../intake/sweep.ts";
+import { startSweeper } from "../../intake/questions/sweep.ts";
 import { movePairing } from "./pairing-move.ts";
 import { keepingHistory } from "./history.ts";
 

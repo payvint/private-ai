@@ -3,7 +3,7 @@
  * goal as JSON. This file reads the current one.
  */
 import type { DatabaseSync } from "node:sqlite";
-import type { Goal } from "../intake/goal-format.ts";
+import type { Goal } from "../workflows/training/plan/goal/format.ts";
 import { getMemory } from "./memory.ts";
 
 /** The memory item that holds your goal. */

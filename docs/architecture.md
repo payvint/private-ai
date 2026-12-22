@@ -738,6 +738,13 @@ In local mode, one local session answers instead.
 - `/feedback <text>`, or any message the agent reads as feedback, is stored with the call log of the task it points to: the task you replied to, or else the last one.
 - It replies "Noted".
 
+*As built (ticket 27's feedback, pulled forward)*
+
+- `/feedback` binds before the reply rule, so a reply that starts with it is feedback, not a correction of the task it replies to.
+- The task it points to: the task of the message you replied to, when that message belongs to exactly one task. When the message belongs to several, the feedback has no task and keeps the message it replies to. When you did not reply, or replied to a message of no task, it is the last task that had a reply in the chat.
+- A message the router reads as feedback is stored the same way, through the `storeFeedback` effect, and the reply is "Noted". Empty `/feedback` stores nothing and says how to send it.
+- `npm run feedback` prints the feedback of the last 7 days (`--days N`, or `--all`), each with its task, your messages, the replies and the answers of the task's model calls. It opens the database and changes nothing. It runs in your own terminal only: inside Claude Code it refuses, since its output holds your private messages.
+
 **Starting from your files** (can slip)
 
 1. You put your files with meal and activity statistics in `~/PrivateAI/data/inbox`, and send `/files`. The files never pass through Telegram.
@@ -1032,29 +1039,123 @@ The design of each set is in `docs/evals/design.md` (ticket 35).
 
 ```
 private-ai/
-  README.md  CLAUDE.md
-  .claude/     commands: tasks, feedback
+  README.md  CLAUDE.md  GLOSSARY.md  config.json
   docs/        brief.md  research.md  architecture.md  adr/
   src/
-    extension/ the pi extension's entry: commands, and intake in the service host
-    host/      the service host (pi's SDK), launchd template, sandbox profile
-    core/      task, plan and step types; runtime (our interface over pi-durable); the two lanes; plan checks
-    intake/    shortcuts, router, readers, splitting messages
-    context/   context builder, compaction settings, manifests; the experiment's ranking and digests
-    privacy/   labels, rewrite, gateway checks, public writer, detectors
-    models/    gateway; ollama, pi and Claude Code clients; model table; caps; local mode
-    log/       call log, app log
-    store/     SQLite schema, migrations, queries, backups
-    workflows/ weight, food, training, plan, general, feedback, trend, stats, weekly
-    ops/       nutrition, garmin (MCP client), training brief, reply, ask, progress
-    jobs/      scheduler
-    files/     reading your files; the claude.ai export reader
-    channels/  telegram; the report page on localhost
-    nightly/   report, ratings, proposals, replays, app log and transcript readers, learning from your Claude chat
-  evals/       the set design, synthetic sets for each part, and the runner for designs A to D
-  scripts/     checks, nutrition import, setup, pai-code, deploy, rollback, pause, status
-  test/
+    config.ts   config.json, read once, and every path to your data
+    extension/  the pi extension's entry: commands, and intake in the service host
+    host/       the service host (pi's SDK), launchd, sandbox, deploy, releases, status
+    core/       ops, plans and the plan runner; the two lanes; the runtime (our interface over pi-durable); days; effects
+    channels/   telegram: polling, ordered intake, pairing, replies
+    intake/     a message's way in: take.ts, then binding/ (the rules), router/ (the reading), questions/
+    workflows/  one folder per workflow, and core/ for what they all share; index.ts lists the workflows
+      core/       the workflow contract and registry, the task kinds, the op catalog, deps, effects, notes, the reply op, texts
+      weight/     the weight workflow and the weight trend
+      food/       the food workflow; nutrition/ is the food list
+      training/   log/ logs a workout; plan/ is what a training plan needs: goal/, fields/, brief/
+    feedback/   npm run feedback
+    context/    context builder; rebuilding a past context
+    privacy/    labels, admission, the public writer
+    models/     gateway; ollama and Claude Code clients; the local queue; spend
+    log/        call log, app log, public logs
+    store/      SQLite: schema, migrations, and one file per table group
+    setup/      Claude Code's setup and its guard hook
+    (planned: jobs/ scheduler, files/ your files, nightly/ the nightly run)
+  evals/       the eval sets: intake, food search
+  scripts/     checks, mutants, evals, nutrition import, setup, deploy, rollback, status, logs, feedback
+  test/        mirrors src/
 ```
+
+**A workflow's folder.** Each folder under `src/workflows/` (except `core/`) holds one workflow and everything only it uses; a workflow with parts, such as training, has a subfolder for each. The files are named by their step, in the order a message goes through them:
+
+| File | Its job |
+| --- | --- |
+| `index.ts` | What the folder registers: its plans, its ops, its commands, the router's parts it takes, and the replies that amend its tasks |
+| `workflow.ts` | The fixed plan: its steps in order, and its name (`food@1`) |
+| `context.ts` | What the reader gets: your current rows, numbered, code's hints and the chat (the food and weight readers keep it in `reader.ts`) |
+| `prompts.ts` | The rules and goal the local model gets |
+| `schema.ts` | The output the local model must return |
+| `hints.ts` | What code reads in your words by itself: amounts, sets, distances |
+| `reader.ts` | The read op (one local call) and the check op |
+| `check.ts` | Code's check of each action the model read |
+| `build.ts`, `writes.ts`, `act.ts` | The writes the checked actions make, through the effects |
+| `reply.ts` | The reply, from code's templates |
+| `answer.ts` | The answer step, when the reply asked you a question |
+
+Files with no database and no model call (`schema`, `hints`, `check`, `build` and the like) are pure. They are the critical core the mutation check covers (`scripts/checks/checks.json`).
+
+**What each file does**
+
+- **intake/**
+  - `take.ts`: the entry point for each message. It runs the binding rules, then starts the reading or a command's workflow.
+  - `binding/rules.ts`, `binding/bound.ts`: the binding rules, in order: feedback, several, reply, command, read; and what they decided.
+  - `router/reading.ts`: the reading workflow. The router's one local call splits a message into parts, and code acts on each part.
+  - `router/prompts.ts`, `router/schema.ts`, `router/check.ts`: the router's rules, the output it returns, and code's check of it.
+  - `router/input.ts`, `router/part.ts`: what a reading starts with, and how a part is said in the reply.
+  - `questions/sweep.ts`: sends the questions no message carries yet.
+- **workflows/**
+  - `index.ts`: the list of workflows, in order. A new workflow is one line here.
+- **workflows/core/**
+  - `module.ts`: the contract a workflow's `index.ts` fills in (`WorkflowModule`), and the `Registry` the intake reads.
+  - `registry.ts`: reads the list once and checks it: two kinds with one label, two workflows with one command, a workflow that takes the reading's own parts (answer, feedback), or an amendment to a kind no workflow has, each stop the build.
+  - `index.ts`: builds the task kinds the runtime runs from the list, once the database is open.
+  - `catalog.ts`: every workflow's ops, by name. Two ops with one name stop the build.
+  - `deps.ts`: what the workflows share: the database, the gateway, the reply port.
+  - `effects.ts`: every side effect of a step, recorded, so a step that runs again does nothing twice.
+  - `reply.ts`: the reply op. The local model writes the reply, and code checks every number in it.
+  - `text.ts`: fills the templates from config.json, and formats numbers.
+  - `notes.ts`, `notes-rules.ts`: the notes while you wait, and when one is due.
+- **workflows/weight/**
+  - `workflow.ts`: `weight@2`: context, read, check, act, reply, and the answer step.
+  - `workflow-v1.ts`: `weight@1`: stores the weight the reading found, then says it.
+  - `reader.ts`, `prompts.ts`, `schema.ts`: the reader's ops, its rules, and its output.
+  - `draft.ts`: code's first look at a message: a number with kg or lb, and the trend question.
+  - `score.ts`: scores each weight by the words around it, before the model reads it.
+  - `check.ts`, `day.ts`: code's check of each action, and of the words that name its day.
+  - `writes.ts`: the writes and words shared by the act, reply and answer steps.
+  - `choices.ts`, `answer.ts`: a question's buttons and what each answer does, and the answer step.
+  - `kg.ts`: a weight in kilograms, with pounds converted.
+  - `v1-ops.ts`, `trend-ops.ts`: the ops of `weight@1` (store, reply) and of the trend (compute, reply).
+  - `trend.ts`, `trend-workflow.ts`: the weight trend (the average and the change), and its plan.
+- **workflows/food/**
+  - `workflow.ts`: `food@1`: context, read, check, match, act, reply, and the answer step.
+  - `reader.ts`, `prompts.ts`, `schema.ts`: the context, read and check ops; the rules for reading and matching; the output.
+  - `hints.ts`: the amounts code reads in your words.
+  - `check.ts`: code's check of each action.
+  - `match.ts`, `match-pick.ts`: the match op (the food-list candidates for each item), and its pure part (the search words, and which choice is kept).
+  - `grams.ts`, `sum.ts`: the grams of each item, and the nutrients of the items and the meal, in code.
+  - `build.ts`, `writes.ts`: the writes a message makes, and the act op that makes them.
+  - `reply.ts`, `answer.ts`: the reply, and the answer step.
+  - `nutrition/`: the food list. `build.ts` and `csv.ts` import the USDA download, `schema.ts` is nutrition.db's SQL, `search.ts` finds foods, and `rank.ts` ranks them, with your usual foods first.
+- **workflows/training/**
+  - `format.ts`, `median.ts`: shared by the log and the plan: the pace, speed and time texts, and the median.
+  - **log/**, logging a workout:
+    - `workflow.ts`: `training@1`: context, read, check, act, evaluate, reply, and the answer step.
+    - `context.ts`, `reader.ts`, `prompts.ts`, `schema.ts`: the context op, the read and check ops, the rules, and the output.
+    - `hints.ts`: what code reads in your words: exercises, sets, loads, sport, distance, time and heart rate.
+    - `check.ts`, `entry.ts`: code's check of each action, and one checked training, with its sets or its distance and time.
+    - `build.ts`, `act.ts`: the writes a message makes, and the act op that makes them.
+    - `evaluate.ts`, `compare.ts`: how each logged training compares with the ones before it and with your goal.
+    - `reply.ts`, `answer.ts`: the reply, and the answer step.
+  - **plan/**, what a training plan needs:
+    - `goal/`: `/profile goal` (`goal@1`). `workflow`, `reader`, `prompts`, `schema`, `check`, `act` and `answer` as above; `format.ts` is the goal's text and the weeks to go; `progress.ts` is a run against your goal.
+    - `fields/`: `/profile fields` (`fields@1`), the fields Claude may see. `set.ts` is the list of fields and what your comment changes; `ask.ts` and `answer.ts` are its two steps, and `read.ts` is the one model call, which reads your comment.
+    - `brief/`: the training brief. `brief.ts` builds it from your goal and trainings, `items.ts` gives each line its field, `week.ts` numbers the weeks, `fitness-trend.ts` is the efficiency of your runs, and `op.ts` is the op, which shows Claude only the fields you approved.
+- **store/** holds all the SQL, one file per table group: `meals.ts` for food, `weights.ts`, `trainings.ts`, `goal.ts`, `brief-fields.ts`, `feedback.ts`, and the task tables.
+
+**Adding a workflow.**
+
+1. Make its folder, `src/workflows/<name>/`, with `workflow.ts` (its plan), its ops, and an `index.ts` that exports its `WorkflowModule`:
+   - its plans, by name and version;
+   - its ops;
+   - its commands, each giving the task to start for a message;
+   - the router's parts it takes, each giving the task to start for a part, or none when the part isn't its;
+   - the labels whose replies start it again (its amendments).
+2. Add it to the list in `src/workflows/index.ts`.
+3. Add its route rule, its command and its texts to config.json.
+4. If it has tables of its own: a store file, a migration, and an effect in `core/effects.ts` and `workflows/core/effects.ts`.
+
+Nothing else changes. The registry checks the list when the service starts, and `test/workflows/core/module.test.ts` shows a whole workflow added as one entry.
 
 **Workflows or ops**
 
@@ -1064,6 +1165,7 @@ private-ai/
   - Ops are the catalog every plan is made of, Claude's included, and the plan checks look them up there (section 8).
 - **A workflow** is a fixed plan of ops: which run, in what order, and when to ask you. It also declares what its context needs (section 5), how code reads its messages, and what its reply says.
 - **The rule.** If it decides what happens next, it's a workflow. If it's one step that a workflow or a plan could call, it's an op. Anything two workflows need is an op.
+- **Where they live.** A workflow's plan is `workflow.ts` in its folder under `src/workflows/`, and its ops sit next to it. An op two workflows need goes in `workflows/core/` or `core/`, such as the reply op and the op builder.
 - A saved plan from the nightly run is a workflow made only of existing ops. One that needs a new op becomes a coding task (section 14).
 
 ## 19. Decisions to record as ADRs

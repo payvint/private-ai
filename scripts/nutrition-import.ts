@@ -1,6 +1,6 @@
 /**
  * `npm run nutrition:import`: downloads the USDA sources in config.json, unzips each into a temporary folder, and builds
- * nutrition.db in the live folder. The logic lives in src/ops/nutrition, where the tests cover it. This script only
+ * nutrition.db in the live folder. The logic lives in src/workflows/food/nutrition, where the tests cover it. This script only
  * fetches and unzips.
  */
 import { execFileSync } from "node:child_process";
@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONFIG, paths } from "../src/config.ts";
-import { type BuildSource, buildNutrition, findFoodDir } from "../src/ops/nutrition/build.ts";
+import { type BuildSource, buildNutrition, findFoodDir } from "../src/workflows/food/nutrition/build.ts";
 
 const out = paths().nutrition;
 const work: string[] = [];

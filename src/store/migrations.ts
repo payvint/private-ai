@@ -299,6 +299,10 @@ CREATE TABLE training_sets (
   PRIMARY KEY (training_id, n)
 ) STRICT;
 `,
+`
+-- Your feedback on a reply (ticket 27, pulled forward). A message is kept once, by its chat and message ID.
+CREATE TABLE feedback (id INTEGER PRIMARY KEY, task_id TEXT REFERENCES tasks (id), chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, reply_to INTEGER, text TEXT NOT NULL, at TEXT NOT NULL, UNIQUE (chat_id, message_id)) STRICT;
+`,
 ];
 
 /**

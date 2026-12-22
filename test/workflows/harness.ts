@@ -3,10 +3,11 @@ import { MemoryStorage } from "@earendil-works/pi-durable";
 import { openRuntime } from "../../src/core/runtime/durable.ts";
 import type { Runtime } from "../../src/core/runtime/types.ts";
 import type { LocalChat, LocalClient } from "../../src/models/ollama.ts";
-import { sweepQuestions } from "../../src/intake/sweep.ts";
+import { sweepQuestions } from "../../src/intake/questions/sweep.ts";
 import type { Inbound } from "../../src/intake/take.ts";
 import { questionLog } from "../../src/store/questions.ts";
-import { workflowsOf, type Workflows } from "../../src/workflows/index.ts";
+import { workflowsOf, type Workflows } from "../../src/workflows/core/index.ts";
+import type { WorkflowModule } from "../../src/workflows/core/module.ts";
 import type { AppEvent } from "../../src/log/app-log.ts";
 import { fakeLog, testDatabase, waitFor } from "../channels/telegram/fakes.ts";
 import { type Reaction, type Sent, fakeChat, fakeClock, gatewayFor, localModel } from "./fakes.ts";
@@ -70,9 +71,14 @@ export function routeCalls(seen: LocalChat[]): LocalChat[] {
 /**
  * The workflows on a real runtime over a temporary database, with a recording chat. The local model answers in order from the
  * replies given, or is the given client (the eval runs the real one, scripts/eval-intake.ts). `zone` is the local day's zone
- * (default: the Mac's). `options.nutrition` is the food list, when a test has one (ticket 16).
+ * (default: the Mac's). `options.nutrition` is the food list, when a test has one (ticket 16). `options.modules` is the list of
+ * workflows, when a test adds one (default: every workflow).
  */
-export async function harness(replies: Array<object | string> | LocalClient, zone?: string, options: { nutrition?: DatabaseSync } = {}): Promise<Harness> {
+export async function harness(
+	replies: Array<object | string> | LocalClient,
+	zone?: string,
+	options: { nutrition?: DatabaseSync; modules?: readonly WorkflowModule[] } = {},
+): Promise<Harness> {
 	const scratch = testDatabase();
 	const db = scratch.db;
 	const chat = fakeChat();
@@ -87,6 +93,7 @@ export async function harness(replies: Array<object | string> | LocalClient, zon
 	const workflows = workflowsOf(
 		{ db, log, now: () => new Date(timer.now()), ports: { notify: chat.notify, react: chat.react }, runtime, zone, nutrition: () => options.nutrition },
 		() => gatewayFor(db, model.local, () => new Date(timer.now())),
+		options.modules,
 	);
 	const storage = new MemoryStorage();
 	const start = () => openRuntime(storage, { kinds: [...workflows.kinds], questions: questionLog(db), clock: timer.clock });

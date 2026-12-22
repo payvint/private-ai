@@ -31,6 +31,7 @@
 		"status": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/status.ts",
 		"logs": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/logs.ts",
 		"pair": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/pair.ts",
+		"feedback": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/feedback.ts",
 		"dev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/dev.ts"
 	},
 	"dependencies": {

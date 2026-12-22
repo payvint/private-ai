@@ -3,10 +3,11 @@
  * here: a stored weight, a reply, a reaction, a started task, a memory summary. Each effect is keyed by its task, its step and
  * its number in the step, so a step that runs again after a crash skips the effects it already made.
  */
-import type { Unit } from "../intake/reading-schema.ts";
+import type { Unit } from "../intake/router/schema.ts";
+import type { FeedbackInput } from "../store/feedback.ts";
 import type { MealItem } from "../store/meals.ts";
 import type { Training } from "../store/trainings.ts";
-import type { Link, Message } from "../workflows/deps.ts";
+import type { Link, Message } from "../workflows/core/deps.ts";
 import type { Kind, TaskRef } from "./runtime/types.ts";
 
 export interface Effects {
@@ -37,6 +38,8 @@ export interface Effects {
 	putFact(id: string, body: string): void;
 	/** Sets your default grams for a food (ticket 16), from a correction you made. */
 	setFoodDefault(foodId: number, grams: number): void;
+	/** Stores your feedback on a reply (ticket 27), once per message. */
+	storeFeedback(entry: FeedbackInput): void;
 	/** Sends a reply to a message. */
 	reply(message: Message, text: string): Promise<void>;
 	/** Sets a reaction on a message. */

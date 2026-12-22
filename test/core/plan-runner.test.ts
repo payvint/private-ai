@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { planKind, positionOf, positionOfKind } from "../../src/core/plan-runner.ts";
 import type { Op } from "../../src/core/ops.ts";
 import { createTask } from "../../src/store/tasks.ts";
-import { catalogOf } from "../../src/ops/catalog.ts";
-import type { WorkflowDeps } from "../../src/workflows/deps.ts";
-import { effectsFor } from "../../src/workflows/effects.ts";
-import { weightPlan } from "../../src/plans/weight.ts";
-import { trendPlan } from "../../src/plans/trend.ts";
+import { catalogOf } from "../../src/workflows/core/catalog.ts";
+import type { WorkflowDeps } from "../../src/workflows/core/deps.ts";
+import { effectsFor } from "../../src/workflows/core/effects.ts";
+import { weightPlan } from "../../src/workflows/weight/workflow-v1.ts";
+import { trendPlan } from "../../src/workflows/weight/trend-workflow.ts";
 import { fakeLog, testDatabase } from "../channels/telegram/fakes.ts";
 import { fakeChat } from "../workflows/fakes.ts";
 

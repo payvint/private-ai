@@ -5,7 +5,10 @@ import type { Kind, LiveTask, Runtime } from "../../src/core/runtime/types.ts";
 import { type Inbound, take } from "../../src/intake/take.ts";
 import { createTask } from "../../src/store/tasks.ts";
 import { recordMessage } from "../../src/store/origins.ts";
-import type { Kinds, WorkflowDeps } from "../../src/workflows/deps.ts";
+import type { WorkflowDeps } from "../../src/workflows/core/deps.ts";
+import type { Registry } from "../../src/workflows/core/module.ts";
+import { commandsOf } from "../../src/workflows/core/registry.ts";
+import { WORKFLOWS } from "../../src/workflows/index.ts";
 import { fakeLog, testDatabase } from "../channels/telegram/fakes.ts";
 import { fakeChat } from "../workflows/fakes.ts";
 
@@ -15,14 +18,15 @@ const MINUTE = 60_000;
 
 const kind = (name: string, version = 1) => ({ name, version, first: "start", phases: {} }) as unknown as Kind;
 const readerKind = kind("weight", 2);
-const kinds: Kinds = {
+/** The registry over fake kinds: a label is a kind of its name and version, and the commands are the workflows' own. */
+const kinds: Registry = {
 	reading: kind("reading"),
-	trend: kind("trend", 2),
-	reader: readerKind,
-	food: kind("food"),
-	training: kind("training"),
-	goal: kind("goal"),
-	fields: kind("fields"),
+	kindOf: (label) => {
+		const [name = "", version] = label.split("@");
+		return kind(name, Number(version));
+	},
+	commands: commandsOf(WORKFLOWS),
+	parts: new Map(),
 	amends: { "weight@1": readerKind, "weight@2": readerKind },
 };
 
@@ -197,5 +201,96 @@ describe("taking a message: the binding rules and where each one sends the messa
 		const recorder = recordingRuntime();
 		await take(depsWith(recorder.runtime), kinds, message({ text: "more", messageId: 11, replyTo: 6 }));
 		expect(recorder.started).toMatchObject([{ kind: "reading", input: { bound: { rule: "reply" } } }]);
+	});
+
+	describe("/feedback", () => {
+		const EMPTY = "Write your feedback after /feedback, such as: /feedback the label of this meal is wrong. Reply to my message to point at it.";
+		const SENT_AT = "2026-12-15T08:05:00.000Z";
+		const feedbackRows = () => db.prepare("SELECT task_id, chat_id, message_id, reply_to, text, at FROM feedback ORDER BY id").all();
+
+		/** A reply the bot sent for a task, in chat 1, as a message ID. */
+		function seedReply(task: string, messageId: number, at = AT): void {
+			recordMessage(db, { chatId: 1, messageId, task, role: "reply", at });
+		}
+
+		it("a feedback reply to a reply is stored with the task of that reply, and the message it replies to; Noted is sent, and nothing starts", async () => {
+			seedTask("7", 5);
+			seedReply("7", 6);
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback the label is wrong", command: "feedback", messageId: 11, replyTo: 6, sentAt: SENT_AT }));
+			expect(recorder.started).toEqual([]);
+			expect(chat.sent).toEqual([{ chatId: 1, text: "Noted", replyTo: 11, markup: undefined }]);
+			expect(feedbackRows()).toEqual([{ task_id: "7", chat_id: 1, message_id: 11, reply_to: 6, text: "the label is wrong", at: SENT_AT }]);
+			expect(decisionRows()).toEqual([{ task: null, rule: "feedback" }]);
+		});
+
+		it("a feedback message that is not a reply is stored with the last task that had a reply in the chat", async () => {
+			seedTask("7", 5);
+			seedReply("7", 6, AT);
+			seedTask("8", 8);
+			seedReply("8", 9, "2026-12-15T08:02:00.000Z");
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback the meal was wrong", command: "feedback", messageId: 11, sentAt: SENT_AT }));
+			expect(feedbackRows()).toEqual([{ task_id: "8", chat_id: 1, message_id: 11, reply_to: null, text: "the meal was wrong", at: SENT_AT }]);
+			expect(chat.sent.map((item) => item.text)).toEqual(["Noted"]);
+		});
+
+		it("a reply to a message that belongs to two tasks is stored with no task, and keeps the message it replies to", async () => {
+			seedTask("7", 5);
+			seedTask("8", 5);
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback wrong", command: "feedback", messageId: 11, replyTo: 5, sentAt: SENT_AT }));
+			expect(feedbackRows()).toEqual([{ task_id: null, chat_id: 1, message_id: 11, reply_to: 5, text: "wrong", at: SENT_AT }]);
+			expect(recorder.started).toEqual([]);
+		});
+
+		it("a reply to task A's message is stored with A, even when task B replied last in the chat", async () => {
+			seedTask("7", 5);
+			seedReply("7", 6, AT);
+			seedTask("8", 8);
+			seedReply("8", 9, "2026-12-15T08:02:00.000Z");
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback A is wrong", command: "feedback", messageId: 11, replyTo: 6, sentAt: SENT_AT }));
+			expect(feedbackRows()).toEqual([{ task_id: "7", chat_id: 1, message_id: 11, reply_to: 6, text: "A is wrong", at: SENT_AT }]);
+			expect(recorder.started).toEqual([]);
+		});
+
+		it("a reply to a message of two tasks is stored with no task, even when a later task C replied last in the chat", async () => {
+			seedTask("7", 5);
+			seedTask("8", 5);
+			seedTask("9", 20);
+			seedReply("9", 21, "2026-12-15T08:03:00.000Z");
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback two tasks", command: "feedback", messageId: 11, replyTo: 5, sentAt: SENT_AT }));
+			expect(feedbackRows()).toEqual([{ task_id: null, chat_id: 1, message_id: 11, reply_to: 5, text: "two tasks", at: SENT_AT }]);
+			expect(recorder.started).toEqual([]);
+		});
+
+		it("feedback with no task at all is stored with no task", async () => {
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback hello", command: "feedback", messageId: 11, sentAt: SENT_AT }));
+			expect(feedbackRows()).toEqual([{ task_id: null, chat_id: 1, message_id: 11, reply_to: null, text: "hello", at: SENT_AT }]);
+		});
+
+		it("empty words store nothing, and say how to send feedback; nothing starts", async () => {
+			seedTask("7", 5);
+			seedReply("7", 6);
+			const recorder = recordingRuntime();
+			await take(depsWith(recorder.runtime), kinds, message({ text: "/feedback   ", command: "feedback", messageId: 11, replyTo: 6, sentAt: SENT_AT }));
+			expect(feedbackRows()).toEqual([]);
+			expect(chat.sent).toEqual([{ chatId: 1, text: EMPTY, replyTo: 11, markup: undefined }]);
+			expect(recorder.started).toEqual([]);
+		});
+
+		it("the same message taken twice is stored once, and Noted is sent once", async () => {
+			seedTask("7", 5);
+			seedReply("7", 6);
+			const recorder = recordingRuntime();
+			const feedback = message({ text: "/feedback again", command: "feedback", messageId: 11, replyTo: 6, sentAt: SENT_AT });
+			await take(depsWith(recorder.runtime), kinds, feedback);
+			await take(depsWith(recorder.runtime), kinds, feedback);
+			expect(feedbackRows()).toHaveLength(1);
+			expect(chat.sent.map((item) => item.text)).toEqual(["Noted"]);
+		});
 	});
 });

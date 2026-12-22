@@ -214,7 +214,7 @@ describe("the store, edge cases (ticket 17): values read back, names, and the ch
 
 describe("the store and the check use one exercise key (ticket 17 review)", () => {
 	it("the key of a name is the same in the store and in the hints", async () => {
-		const hints = await import("../../src/intake/training-hints.ts");
+		const hints = await import("../../src/workflows/training/log/hints.ts");
 		for (const name of ["pull ups", "Pull-ups", "pullups", "Bench Press", "glass"]) {
 			expect(exerciseKey(name)).toBe(hints.exerciseKey(name));
 		}

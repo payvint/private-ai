@@ -7,7 +7,7 @@
  */
 import { dayOf } from "../src/core/past-day.ts";
 import type { LocalClient, LocalReply } from "../src/models/ollama.ts";
-import { numbersIn } from "../src/workflows/reply.ts";
+import { numbersIn } from "../src/workflows/core/reply.ts";
 
 export interface Step {
 	text: string;

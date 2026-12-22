@@ -6,18 +6,14 @@ import { CONFIG } from "../config.ts";
 import type { Kind } from "../core/runtime/types.ts";
 import { recordDecision } from "../store/decisions.ts";
 import { recordHistory } from "../store/history.ts";
+import { lastRepliedTask, recordFeedback } from "../store/feedback.ts";
 import { tasksOfMessage } from "../store/origins.ts";
 import { kindOfTask } from "../store/tasks.ts";
-import { type Kinds, mark, sendKept, startTask, type WorkflowDeps } from "../workflows/deps.ts";
-import type { TrendInput } from "../workflows/trend.ts";
-import type { ReaderInput } from "../ops/weight-reader.ts";
-import type { FoodInput } from "../ops/food-reader.ts";
-import type { TrainingInput } from "../ops/training-context.ts";
-import type { GoalInput } from "../ops/goal-reader.ts";
-import type { FieldsInput } from "./fields-set.ts";
-import { bind, type Binding, type BindingFacts } from "./binding.ts";
-import { readingInput } from "./reading-input.ts";
-import type { Bound } from "../workflows/bound.ts";
+import { mark, sendKept, startTask, type WorkflowDeps } from "../workflows/core/deps.ts";
+import type { Registry } from "../workflows/core/module.ts";
+import { bind, type Binding, type BindingFacts } from "./binding/rules.ts";
+import { readingInput } from "./router/input.ts";
+import type { Bound } from "./binding/bound.ts";
 
 /** A message from a chat, as the intake reads it. */
 export interface Inbound {
@@ -60,78 +56,59 @@ async function read(deps: WorkflowDeps, reading: Kind, message: Inbound, text: s
  * A reply to a task's message. When the task's workflow is amended (the weight reader, ticket 50), the reply starts that amendment,
  * linked to the reply as its origin. Any other task is not changed by a reply: the message is read as a new one.
  */
-async function follow(deps: WorkflowDeps, kinds: Kinds, message: Inbound, text: string, task: string): Promise<void> {
+async function follow(deps: WorkflowDeps, registry: Registry, message: Inbound, text: string, task: string): Promise<void> {
 	const label = kindOfTask(deps.db, task);
-	const amend = label === undefined ? undefined : kinds.amends[label];
-	if (amend === undefined) return read(deps, kinds.reading, message, text, { rule: "reply" });
+	const amend = label === undefined ? undefined : registry.amends[label];
+	if (amend === undefined) return read(deps, registry.reading, message, text, { rule: "reply" });
 	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	const input: ReaderInput = { chatId: message.chatId, messageId: message.messageId, text, message: text, sentAt: message.sentAt, replyTo: message.replyTo, rule: "reply" };
+	const input = { chatId: message.chatId, messageId: message.messageId, text, message: text, sentAt: message.sentAt, replyTo: message.replyTo, rule: "reply" };
 	await startTask(deps, amend, input, { message, role: "origin", at: message.sentAt });
 }
 
-/** `/weight`, a command, starts the weight reader directly, with the words after the command as its message (ticket 50). */
-async function weight(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
-	const words = text.replace(/^\s*\/weight\b/iu, "").trim();
-	const input: ReaderInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command" };
-	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
-}
-
-/** `/food`, a command, starts the food plan directly, with the words after the command as its message (ticket 16). */
-async function food(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
-	const words = text.replace(/^\s*\/food\b/iu, "").trim();
-	const input: FoodInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command", ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }) };
-	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
-}
-
-/** `/train`, a command, starts the training plan directly, with the words after the command as its message (ticket 17). */
-async function train(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
-	const words = text.replace(/^\s*\/train\b/iu, "").trim();
-	const input: TrainingInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command", ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }) };
-	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
-}
-
-/** `/profile fields`, a command, starts the fields plan, which shows the fields Claude may see and asks about them (ticket 19). */
-async function fields(deps: WorkflowDeps, kind: Kind, message: Inbound): Promise<void> {
-	const input: FieldsInput = { chatId: message.chatId, messageId: message.messageId, text: "", message: "", sentAt: message.sentAt, rule: "command", mode: "show", comments: 0 };
-	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
+/**
+ * The task a feedback points to: the task of the message it replies to, when that is exactly one; none when that message belongs to
+ * several tasks; else the last task that had a reply in the chat (ticket 27).
+ */
+function feedbackTask(deps: WorkflowDeps, message: Inbound): string | undefined {
+	const tasks = tasksOfMessage(deps.db, message.chatId, message.replyTo ?? null);
+	if (tasks.length === 1) return tasks[0];
+	if (tasks.length > 1) return undefined;
+	return lastRepliedTask(deps.db, message.chatId);
 }
 
 /**
- * `/profile`, a command, starts the goal plan with the words after the command and after "goal", as its message (ticket 18). `/profile fields`
- * starts the fields plan instead (ticket 19).
+ * `/feedback <text>` stores your words with the task they point to (ticket 27), and starts nothing and calls no model. A feedback that
+ * was stored already (the same message taken again) is not noted a second time.
  */
-async function profile(deps: WorkflowDeps, kinds: Kinds, message: Inbound, text: string): Promise<void> {
-	const rest = text.replace(/^\s*\/profile\b/iu, "").trim();
-	if (/^fields\b/iu.test(rest)) return fields(deps, kinds.fields, message);
-	const words = rest.replace(/^goal\b/iu, "").trim();
-	const input: GoalInput = { chatId: message.chatId, messageId: message.messageId, text: words, message: words, sentAt: message.sentAt, rule: "command", ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }) };
-	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	await startTask(deps, kinds.goal, input, { message, role: "origin", at: message.sentAt });
+async function feedback(deps: WorkflowDeps, message: Inbound, text: string): Promise<void> {
+	const words = text.replace(/^\s*\/feedback\b/iu, "").trim();
+	if (words === "") return tell(deps, message, CONFIG.intake.feedbackEmptyText);
+	const stored = recordFeedback(deps.db, {
+		chatId: message.chatId,
+		messageId: message.messageId,
+		taskId: feedbackTask(deps, message),
+		replyTo: message.replyTo,
+		text: words,
+		at: message.sentAt,
+	});
+	if (stored) await tell(deps, message, CONFIG.intake.feedbackNotedText);
 }
 
-/** `/trend`, a command, starts the trend workflow directly: the command already says what you want. */
-async function trend(deps: WorkflowDeps, kind: Kind, message: Inbound, text: string): Promise<void> {
-	const input: TrendInput = { chatId: message.chatId, messageId: message.messageId, text, bound: { rule: "command", command: "trend" }, sentAt: message.sentAt };
+/**
+ * A command starts the task its workflow gives for it (the workflow list's commands, such as `/weight` or `/food`), linked to the
+ * message as its origin. A command no workflow has is read as a message with its name.
+ */
+async function command(deps: WorkflowDeps, registry: Registry, message: Inbound, text: string, name: string): Promise<void> {
+	const handler = registry.commands.get(name);
+	if (handler === undefined) return read(deps, registry.reading, message, text, { rule: "command", command: name });
+	const start = handler(message, text);
+	const kind = registry.kindOf(start.kind);
 	await mark(deps, message, CONFIG.telegram.reactions.reading);
-	await startTask(deps, kind, input, { message, role: "origin", at: message.sentAt });
-}
-
-/** A command starts the workflow it names: `/trend`, `/weight`, `/food` and `/train` start theirs; any other command is read as a message with its name. */
-async function command(deps: WorkflowDeps, kinds: Kinds, message: Inbound, text: string, name: string): Promise<void> {
-	if (name === "trend") return trend(deps, kinds.trend, message, text);
-	if (name === "weight") return weight(deps, kinds.reader, message, text);
-	if (name === "food") return food(deps, kinds.food, message, text);
-	if (name === "train") return train(deps, kinds.training, message, text);
-	if (name === "profile") return profile(deps, kinds, message, text);
-	return read(deps, kinds.reading, message, text, { rule: "command", command: name });
+	await startTask(deps, kind, start.input, { message, role: "origin", at: message.sentAt });
 }
 
 /** Binds one message and acts on the binding. A message with no text cannot be read yet, so it is said so. */
-export async function take(deps: WorkflowDeps, kinds: Kinds, message: Inbound): Promise<void> {
+export async function take(deps: WorkflowDeps, registry: Registry, message: Inbound): Promise<void> {
 	if (message.text === undefined) {
 		await tell(deps, message, CONFIG.intake.unreadableText);
 		await mark(deps, message, CONFIG.telegram.reactions.failure);
@@ -154,10 +131,12 @@ export async function take(deps: WorkflowDeps, kinds: Kinds, message: Inbound): 
 			await mark(deps, message, CONFIG.telegram.reactions.failure);
 			return;
 		case "reply":
-			return follow(deps, kinds, message, text, binding.task);
+			return follow(deps, registry, message, text, binding.task);
 		case "command":
-			return command(deps, kinds, message, text, binding.command);
+			return command(deps, registry, message, text, binding.command);
+		case "feedback":
+			return feedback(deps, message, text);
 		case "read":
-			return read(deps, kinds.reading, message, text, { rule: "read" });
+			return read(deps, registry.reading, message, text, { rule: "read" });
 	}
 }

@@ -239,6 +239,8 @@
 		"unloggedText": "Logging {kind} is not supported yet, so nothing was saved.",
 		"questionText": "I can't answer that yet. Nothing was logged.",
 		"unreadableText": "I can only read text messages for now.",
+		"feedbackNotedText": "Noted",
+		"feedbackEmptyText": "Write your feedback after /feedback, such as: /feedback the label of this meal is wrong. Reply to my message to point at it.",
 		"stillUnsureText": "I still can't tell what this message is, so nothing was logged. Please send it again in another way."
 	},
 	"nutrition": {
@@ -289,6 +291,9 @@
 	},
 	"reply": {
 		"attempts": 2
+	},
+	"feedback": {
+		"days": 7
 	},
 	"food": {
 		"_about": "Food from text (ticket 16). Units map words to a canonical unit; grams and ml are written amounts. Ranges are the share above and below the grams, by where the grams came from.",

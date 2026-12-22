@@ -1,10 +1,10 @@
 {
-	"_comment": "Settings of npm run check. `mutate` is the critical core: the privacy boundary and the public writer, binding and reading, plan checks, local-mode switching, and the nutrition and plan-fitting math. Paths join it as their folders appear. src/config.ts is in it because it keeps every path to your data in one place.",
+	"_comment": "Settings of npm run check. `mutate` is the critical core: the privacy boundary and the public writer, binding and reading, the pure checks of each domain, plan checks, local-mode switching, and the nutrition and plan-fitting math. Paths join it as their folders appear. src/config.ts is in it because it keeps every path to your data in one place.",
 	"commands": [
 		{ "name": "typecheck", "run": "npx tsc --noEmit" },
 		{ "name": "lint", "run": "npx biome lint --error-on-warnings ." }
 	],
 	"include": ["src/**/*.ts"],
-	"mutate": ["src/config.ts", "src/core/plan.ts", "src/privacy/**/*.ts", "src/intake/**/*.ts", "src/models/gateway.ts"],
+	"mutate": ["src/config.ts", "src/core/plan.ts", "src/privacy/**/*.ts", "src/workflows/food/build.ts", "src/workflows/food/check.ts", "src/workflows/food/grams.ts", "src/workflows/food/hints.ts", "src/workflows/food/match-pick.ts", "src/workflows/food/schema.ts", "src/workflows/food/sum.ts", "src/intake/binding/rules.ts", "src/intake/router/input.ts", "src/intake/router/schema.ts", "src/intake/router/check.ts", "src/intake/questions/sweep.ts", "src/intake/take.ts", "src/workflows/training/format.ts", "src/workflows/training/log/build.ts", "src/workflows/training/log/check.ts", "src/workflows/training/log/compare.ts", "src/workflows/training/log/entry.ts", "src/workflows/training/log/hints.ts", "src/workflows/training/log/schema.ts", "src/workflows/training/median.ts", "src/workflows/training/plan/brief/brief.ts", "src/workflows/training/plan/brief/fitness-trend.ts", "src/workflows/training/plan/brief/items.ts", "src/workflows/training/plan/brief/week.ts", "src/workflows/training/plan/fields/schema.ts", "src/workflows/training/plan/fields/set.ts", "src/workflows/training/plan/goal/check.ts", "src/workflows/training/plan/goal/format.ts", "src/workflows/training/plan/goal/progress.ts", "src/workflows/training/plan/goal/schema.ts", "src/workflows/weight/check.ts", "src/workflows/weight/choices.ts", "src/workflows/weight/day.ts", "src/workflows/weight/draft.ts", "src/workflows/weight/schema.ts", "src/workflows/weight/score.ts", "src/models/gateway.ts"],
 	"thresholds": { "crap": 10, "coverage": 90, "mutation": 90 }
 }
